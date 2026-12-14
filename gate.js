@@ -15,7 +15,7 @@
 
   const KEY = "tachles-gate-v1";
   const MAX_HOURS = 12;
-  const DATA_KEYS = ["tachles-clients-static-v1", "tachles-layers-map-v1"];
+  const DATA_KEYS = ["tachles-clients-static-v1", "tachles-layers-map-v1", "tachles-tasks-static-v1", "tachles-ops-static-v1"];
   const PROFILES = {
     admin: "ניהול",
     ops: "תפעול",

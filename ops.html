@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תכל'ס — תפעול</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="./styles.css">
+<script src="./gate.js"></script>
+</head>
+<body>
+<div class="topbar"><div class="in">
+  <a class="brand" href="./index.html"><span class="dot"></span>תכל'ס</a>
+  <nav class="nav">
+    <a href="./index.html">דף הבית</a>
+    <a href="./dashboard.html">שבועיים קדימה</a>
+    <a href="./clients.html">לקוחות</a>
+    <a href="./gantt.html">גאנט</a>
+    <a href="./ops.html" class="on">תפעול</a>
+    <a href="./layers-map.html">מפת השכבות</a>
+  </nav>
+  <div class="grow"></div>
+</div></div>
+
+<main class="wrap">
+  <div class="head">
+    <div>
+      <h1>תפעול</h1>
+      <div class="small muted">התראות, לופים חוזרים, משובים ובקשות מהמנחים, משימות</div>
+    </div>
+    <span id="saveErr" class="chip" style="background:var(--red-soft);color:var(--red)" hidden>השמירה בדפדפן נכשלה — ייצאו גיבוי</span>
+    <div class="actions">
+      <button id="exportOps">ייצוא תפעול</button>
+      <label class="btn" for="importOps">ייבוא תפעול</label>
+      <input type="file" id="importOps" accept=".json,application/json" hidden>
+      <button id="resetOps" class="muted">איפוס לברירת מחדל</button>
+    </div>
+  </div>
+
+  <div id="stats" class="tw-stats"></div>
+  <div id="folds" class="stack" style="margin-top:14px"></div>
+</main>
+
+<footer class="foot">ההתראות מחושבות מנתוני הלקוחות, הגאנט ושבועיים קדימה. לופים, סימונים ופריטים מהמנחים נשמרים בנפרד בדפדפן הזה, עם ייצוא/ייבוא משלהם.</footer>
+
+<noscript><p class="wrap">כדי להשתמש בעמוד התפעול צריך לאפשר JavaScript בדפדפן.</p></noscript>
+<script src="./clients-data.js"></script>
+<script src="./ops-app.js"></script>
+</body>
+</html>

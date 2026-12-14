@@ -9,14 +9,18 @@
 | קובץ | מה זה |
 |---|---|
 | `index.html` | דף הבית — קישורים לכל המודולים |
+| `dashboard.html` | שבועיים קדימה — הדרכות, משימות, פגישות ודדליינים |
 | `clients.html` | אזור הלקוחות ותיק הלקוח |
 | `gantt.html` | גאנט — כל המפגשים לפי חודש ושבוע |
+| `ops.html` | תפעול — התראות, לופים חוזרים, משובים ובקשות מהמנחים |
 | `layers-map.html` | מפת השכבות (שכבה א׳ ושכבה ב׳), קובץ עצמאי |
-| `styles.css` | עיצוב משותף ל־`index.html`, `clients.html`, `gantt.html` |
+| `styles.css` | עיצוב משותף ל־`index.html`, `dashboard.html`, `clients.html`, `gantt.html`, `ops.html` |
 | `gate.js` | מסך כניסה (נוחות בלבד) — נטען בכל העמודים |
 | `clients-data.js` | נתוני הדמה (בתי ספר ואנשים מומצאים) |
 | `clients-app.js` | הלוגיקה של אזור הלקוחות |
 | `gantt-app.js` | הלוגיקה של הגאנט |
+| `dashboard-app.js` | הלוגיקה של שבועיים קדימה |
+| `ops-app.js` | הלוגיקה של התפעול |
 
 ## פריסה ב־Vercel
 
@@ -41,6 +45,8 @@ Framework Preset: **Other** · Build Command: ריק · Output Directory: ריק
 |---|---|
 | `tachles-clients-static-v1` | לקוחות ומפגשים (משותף ללקוחות ולגאנט) |
 | `tachles-layers-map-v1` | מפת השכבות |
+| `tachles-tasks-static-v1` | משימות ופגישות (שבועיים קדימה) |
+| `tachles-ops-static-v1` | תפעול: לופים, סימונים, משובים ובקשות |
 | `tachles-gate-v1` | מצב הכניסה (פרופיל, שם, שעת כניסה) |
 
 ## אבטחה ופרטיות
