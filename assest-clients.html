@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תכל'ס — לקוחות ותיק לקוח</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="./assets/styles.css">
+</head>
+<body>
+<div class="topbar"><div class="in">
+  <a class="brand" href="./index.html"><span class="dot"></span>תכל'ס</a>
+  <nav class="nav">
+    <a href="./index.html">דף הבית</a>
+    <a href="./clients.html" class="on">לקוחות</a>
+    <a href="./layers-map.html">מפת השכבות</a>
+  </nav>
+  <div class="grow"></div>
+  <span class="chip c-amber">גרסת דמו · נשמר בדפדפן בלבד</span>
+</div></div>
+
+<main class="wrap">
+  <div class="head">
+    <h1>לקוחות</h1>
+    <span class="chip c-slate">נתוני דמה — לא לקוחות אמיתיים</span>
+    <span id="saveErr" class="chip" style="background:var(--red-soft);color:var(--red)" hidden>השמירה בדפדפן נכשלה — ייצאו גיבוי</span>
+    <div class="actions">
+      <button id="newBtn" class="primary">+ לקוח חדש</button>
+      <button id="exportBtn">ייצוא גיבוי</button>
+      <label class="btn" for="importFile">ייבוא גיבוי</label>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <button id="resetBtn" class="muted">איפוס לדמה</button>
+    </div>
+  </div>
+
+  <div id="summary" class="summary"></div>
+
+  <div class="card filters">
+    <input id="q" type="search" placeholder="חיפוש: שם, עיר, תוכנית, מנחה…" aria-label="חיפוש">
+    <label>פעילות <select id="fAct"></select></label>
+    <label>תשלומים <select id="fPay"></select></label>
+    <button id="clearF" class="linkbtn" hidden>ניקוי</button>
+    <span id="shownCount" class="small muted num"></span>
+  </div>
+
+  <div id="list" class="list"></div>
+</main>
+
+<footer class="foot">כל הנתונים בעמוד הזה נשמרים רק בדפדפן שלך (localStorage). אין שרת, אין חיבור למאנדיי ואין שליחת נתונים.</footer>
+
+<div id="drawerHost"></div>
+
+<noscript><p class="wrap">כדי להשתמש באזור הלקוחות צריך לאפשר JavaScript בדפדפן.</p></noscript>
+<script src="./assets/clients-data.js"></script>
+<script src="./assets/clients-app.js"></script>
+</body>
+</html>
