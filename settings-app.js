@@ -15,14 +15,14 @@
     "tachles-clients-static-v1": "לקוחות ומפגשים (לקוחות, גאנט, שבועיים קדימה)",
     "tachles-tasks-static-v1": "משימות ופגישות (שבועיים קדימה)",
     "tachles-ops-static-v1": "תפעול: לופים, סימונים, משובים ובקשות",
-    "tachles-collections-static-v1": "גבייה: שורות חיוב ותנאי שוטף",
+    "tachles-finance-static-v1": "ניהול פיננסי: תשלומים, מקור תקציב, שוטף ויעד שנתי",
+    "tachles-collections-static-v1": "גבייה (מבנה ישן — מומר אוטומטית לניהול פיננסי)",
     "tachles-settings-static-v1": "הגדרות: סילבוסים ומערכי שיעור",
-    "tachles-schools-static-v1": "בתי ספר: לידים ויעד שנתי",
     "tachles-layers-map-v1": "מפת השכבות",
   };
   const CLIENTS_KEY = "tachles-clients-static-v1";
   const OPS_KEY = "tachles-ops-static-v1";
-  const COL_KEY = "tachles-collections-static-v1";
+  const FIN_KEY = "tachles-finance-static-v1";
   const SET_KEY = "tachles-settings-static-v1";
   const { demoClients, newId } = window.TachlesDemo;
 
@@ -98,10 +98,11 @@
   }
 
   function clientsHtml() {
-    const col = readJson(COL_KEY);
-    const terms = (col && col.terms) || {};
+    const fin = readJson(FIN_KEY);
+    const terms = {};
+    if (fin && fin.clients) Object.keys(fin.clients).forEach((id) => fin.clients[id] && fin.clients[id].termsDays != null && fin.clients[id].termsDays !== "" && (terms[id] = fin.clients[id].termsDays));
     const missing = clients.filter((c) => terms[c.id] === undefined && termsFromText(c.paymentTerms) === undefined).length;
-    return `${missing ? `<p class="small" style="margin:0 0 8px;color:var(--amber)">ל-${missing} לקוחות אין "שוטף + X" — בלי זה אין צפי תשלום בעמוד הגבייה.</p>` : ""}
+    return `${missing ? `<p class="small" style="margin:0 0 8px;color:var(--amber)">ל-${missing} לקוחות אין "שוטף + X" — בלי זה אין צפי תשלום בניהול פיננסי.</p>` : ""}
       <div class="g-scroll"><table class="g-table" style="min-width:560px"><thead><tr><th>לקוח</th><th>סטטוס</th><th>תנאי תשלום בתיק הלקוח</th><th>שוטף + X (ימים)</th></tr></thead><tbody>${clients
         .map((c) => {
           const fromText = termsFromText(c.paymentTerms);
@@ -112,7 +113,7 @@
             ${!set && fromText !== undefined ? '<span class="small muted">מהתיק</span>' : ""}</td></tr>`;
         })
         .join("")}</tbody></table></div>
-      <p class="small muted" style="margin:8px 0 0">ערך כאן גובר על הטקסט בתיק הלקוח. אותו נתון מופיע גם בעמוד <a href="./collections.html">הגבייה</a>. שם, סטטוס ופרטים אחרים — עורכים ב<a href="./clients.html">לקוחות</a>.</p>`;
+      <p class="small muted" style="margin:8px 0 0">ערך כאן גובר על הטקסט בתיק הלקוח. אותו נתון מופיע גם ב<a href="./collections.html">ניהול פיננסי</a>. שם, סטטוס ופרטים אחרים — עורכים ב<a href="./clients.html">לקוחות</a>.</p>`;
   }
 
   function loopsHtml() {
@@ -164,10 +165,11 @@
     const s = window.TachlesGate && window.TachlesGate.session && window.TachlesGate.session();
     const P = (window.TachlesGate && window.TachlesGate.PROFILES) || {};
     const desc = {
-      admin: "כל העמודים, כולל גבייה והגדרות.",
-      ops: "כל העמודים, כולל גבייה.",
-      instructor: "עמודי העבודה (בלי גבייה).",
-      viewer: "עמודי העבודה (בלי גבייה), לצפייה.",
+      admin: "כל העמודים, כולל ניהול פיננסי והגדרות.",
+      ops: "עמודי העבודה (לקוחות, גאנט, תפעול) — בלי ניהול פיננסי.",
+      finance: "ניהול פיננסי ועמודי העבודה (בלי הגדרות).",
+      instructor: "עמודי העבודה (בלי ניהול פיננסי).",
+      viewer: "עמודי העבודה (בלי ניהול פיננסי), לצפייה.",
     };
     return `<ul class="op-inbox">${Object.keys(P)
       .map((k) => `<li><b style="min-width:70px">${esc(P[k])}</b><span class="flex1 small">${desc[k] || ""}</span>${s && s.profile === k ? '<span class="chip c-green">הפרופיל שלך עכשיו</span>' : ""}</li>`)
@@ -182,7 +184,7 @@
         let info = "אין נתונים (ייווצרו דמה בפתיחת העמוד)";
         if (raw) {
           const d = readJson(k);
-          const n = Array.isArray(d) ? `${d.length} רשומות` : d && Array.isArray(d.lines) ? `${d.lines.length} שורות` : d && Array.isArray(d.loops) ? `${d.loops.length} לופים` : d && Array.isArray(d.syllabi) ? `${d.syllabi.length} קבצים` : d && Array.isArray(d.leads) ? `${d.leads.length} לידים` : "שמור";
+          const n = Array.isArray(d) ? `${d.length} רשומות` : d && Array.isArray(d.lines) ? `${d.lines.length} שורות` : d && Array.isArray(d.loops) ? `${d.loops.length} לופים` : d && Array.isArray(d.syllabi) ? `${d.syllabi.length} קבצים` : d && Array.isArray(d.payments) ? `${d.payments.length} תשלומים` : "שמור";
           info = `${n} · ${(raw.length / 1024).toFixed(1)}KB`;
         }
         return `<tr><td>${esc(KEYS[k])}</td><td class="small muted" dir="ltr" style="text-align:right">${esc(k)}</td><td class="small">${esc(info)}</td></tr>`;
@@ -232,7 +234,7 @@
     "tachles-ops-static-v1": (d) => d && Array.isArray(d.loops) && Array.isArray(d.runs) && Array.isArray(d.inbox),
     "tachles-collections-static-v1": (d) => d && typeof d.terms === "object" && Array.isArray(d.lines),
     "tachles-settings-static-v1": (d) => d && Array.isArray(d.syllabi),
-    "tachles-schools-static-v1": (d) => d && Array.isArray(d.leads),
+    "tachles-finance-static-v1": (d) => d && Array.isArray(d.payments) && d.clients && typeof d.clients === "object",
     "tachles-layers-map-v1": (d) => d && typeof d === "object",
   };
   function importAll(file) {
@@ -270,13 +272,15 @@
     const t = e.target;
     const d = t.dataset || {};
     if (d.terms) {
-      const col = readJson(COL_KEY) || {};
-      const terms = Object.assign({}, col.terms || {});
+      const fin = readJson(FIN_KEY) || {};
+      const cls = Object.assign({}, fin.clients || {});
+      const info = Object.assign({}, cls[d.terms] || {});
       const v = t.value.trim();
-      if (v === "") delete terms[d.terms];
-      else terms[d.terms] = Math.min(365, Math.max(0, Math.round(Number(v) || 0)));
-      // Without lines yet, the Collections page creates its demo lines and keeps these terms.
-      saveOk = writeJson(COL_KEY, Object.assign({}, col, { terms }));
+      if (v === "") delete info.termsDays;
+      else info.termsDays = Math.min(365, Math.max(0, Math.round(Number(v) || 0)));
+      cls[d.terms] = info;
+      // Without payment lines yet, the finance page creates its demo lines and keeps these terms.
+      saveOk = writeJson(FIN_KEY, Object.assign({}, fin, { clients: cls }));
       return render();
     }
     if (d.syl) {

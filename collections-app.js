@@ -1,35 +1,52 @@
 /*
- * תכל'ס — Collections module (static version of the collections part of
- * /w/tachles/m/finance in Meta-OS).
+ * תכל'ס — "ניהול פיננסי" (finance management). File name kept as collections-* so links don't break.
  *
- * - Billing lines: one per client per month, moving through 5 stages
- *   (before invoice → awaiting payment → paid → moved to shared account → receipt).
- * - "שוטף + X" payment terms at CLIENT level → expected payment date per line.
- * - Reconciliation (read-only): client file amounts ↔ billing lines ↔ Gantt sessions.
- * Clients/sessions come from the shared store (read-only here). Collections data has
- * its own key and its own backup file. No network calls, no keys.
+ * Data shape mirrors the Monday board "ניהול לקוחות - חדש" and its payment sub-items
+ * (the "ניהול גבייה מלקוחות" part) — structure only, never real data in code:
+ *   client level : מקור תקציב · מה נמכר · עלות כוללת · סכום ששולם · יתרה לגבייה
+ *   payment lines: שם (תשלום N) · תאריך תשלום · סכום לתשלום · סטטוס חשבונית · סטטוס תשלום
+ *                  · עבר לחשבון המשותף · שוטף · הערות
+ *   "סכום ששולם" = sum of lines whose payment status is "שולם" (same formula as Monday).
+ *   "עלות כוללת" = the deal amount in the client file (edited on the Clients page — single source).
+ *
+ * Storage: own key, own backup file (kind "tachles-finance"). Old "גבייה" data / backup files
+ * ({terms, lines}) are converted automatically, so earlier backups still import.
+ * Visible to the "ניהול" and "פיננסים" profiles only (convenience separation, not security).
+ * No network calls, no keys, no writes to Monday.
  */
 (function () {
   "use strict";
 
-  const CLIENTS_KEY = "tachles-clients-static-v1"; // shared (Clients / Gantt / Dashboard / Ops)
-  const COL_KEY = "tachles-collections-static-v1";
+  const CLIENTS_KEY = "tachles-clients-static-v1";
+  const FIN_KEY = "tachles-finance-static-v1";
+  const OLD_COL_KEY = "tachles-collections-static-v1"; // previous "גבייה" model — read once for migration
   const { demoClients, newId } = window.TachlesDemo;
 
-  const STAGES = [
-    ["not-invoiced", "לפני חשבונית"],
-    ["invoiced", "ממתין לתשלום"],
-    ["paid", "שולם"],
-    ["shared", "עבר למשותף"],
-    ["receipt", "יצאה קבלה"],
-  ];
-  const STAGE_LABEL = Object.fromEntries(STAGES);
-  const OPEN = (s) => s === "not-invoiced" || s === "invoiced";
-  const RECEIVED = (s) => s === "paid" || s === "shared" || s === "receipt";
+  // Labels and colours exactly as on the Monday board.
+  const PAYMENT = {
+    "לפני פעילות": "#fdab3d",
+    "בוצע הפעילות": "#9d50dd",
+    "מחכה לתשלום": "#007eb5",
+    "שולם": "#037f4c",
+    "סגירת חשבון": "#c4c4c4",
+    "באיחור": "#df2f4a",
+  };
+  const INVOICE = {
+    "לפני שליחה": "#df2f4a",
+    "הונפקה חשבונית": "#037f4c",
+    "נשלחה קבלה": "#c4c4c4",
+    "חשבון סגור": "#00c875",
+    "לא נשלחה": "#fdab3d",
+  };
+  const SHARED = { "לא עבר": "#fdab3d", "עבר": "#00c875" };
+  const BUDGET = ["גפ״ן", "תל״ן", "משולב", "אחר"];
+  const SOLD = ["סדנת שיא", "תוכנית תהליכית", "תוכנית קצרה", "השתלמות מורים"];
+  const OPEN_PAY = ["לפני פעילות", "בוצע הפעילות", "מחכה לתשלום", "באיחור"];
 
   // ---------------------------------------------------------------- helpers
   const esc = (v) =>
     String(v == null ? "" : v).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  const $ = (s) => document.querySelector(s);
   const pad = (n) => String(n).padStart(2, "0");
   const todayIso = () => {
     const d = new Date();
@@ -40,13 +57,24 @@
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   };
+  const addMonths = (iso, n) => {
+    const d = new Date(iso.slice(0, 8) + "01T00:00:00Z");
+    d.setUTCMonth(d.getUTCMonth() + n);
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+    return d.toISOString().slice(0, 8) + pad(Math.min(Number(iso.slice(8, 10)), last));
+  };
   const monthEnd = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const MN = ["ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני", "יולי", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳"];
-  const monthLabel = (ym) => (ym ? `${MN[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}` : "—");
+  const monthLabel = (ym) => `${MN[Number(ym.slice(5, 7)) - 1]} ${ym.slice(2, 4)}`;
   const dm = (iso) => (iso ? `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}` : "");
-  const ils = (v) => (v == null || !isFinite(v) ? "—" : `${v < 0 ? "-" : ""}₪${Math.abs(Math.round(v)).toLocaleString("en-US")}`);
-  const $ = (s) => document.querySelector(s);
-
+  const ils = (v) => `${v < 0 ? "-" : ""}₪${Math.abs(Math.round(v || 0)).toLocaleString("en-US")}`;
+  const pct = (v) => `${Math.round((v || 0) * 100)}%`;
+  const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
+  const termsDays = (txt) => {
+    const m = /(\d{1,3})/.exec(String(txt || ""));
+    return m ? Number(m[1]) : undefined;
+  };
+  const chip = (label, color) => (label ? `<span class="fx-chip" style="background:${color}">${esc(label)}</span>` : "");
   function readJson(key) {
     try {
       const raw = localStorage.getItem(key);
@@ -72,318 +100,337 @@
     writeJson(CLIENTS_KEY, seed);
     return seed;
   }
-  /** "שוטף +60" in the client file's free-text terms → 60 (used until terms are set here). */
-  const termsFromText = (txt) => {
-    const m = /שוטף\s*\+\s*(\d{1,3})/.exec(txt || "");
+  const budgetFromText = (t) => {
+    const s = (t || "").replace(/["״׳']/g, "");
+    return /גפן/.test(s) && /תלן/.test(s) ? "משולב" : /גפן/.test(s) ? "גפ״ן" : /תלן/.test(s) ? "תל״ן" : "";
+  };
+  const soldFromProgram = (p) => SOLD.find((x) => (p || "").includes(x)) || "";
+  const textTerms = (c) => {
+    const m = /שוטף\s*\+\s*(\d{1,3})/.exec(c.paymentTerms || "");
     return m ? Number(m[1]) : undefined;
   };
-  /** Price per session from the client file (deal amount ÷ ordered sessions). */
-  const perSession = (c) => (c.totalAmount && c.totalSessions ? c.totalAmount / c.totalSessions : 0);
-
-  /** One line per client per month that has (non-cancelled) sessions. Existing lines are kept as they are. */
-  function linesFromGantt(clients, existing) {
-    const have = new Set(existing.map((l) => `${l.clientId}|${l.month}`));
-    const out = [];
-    for (const c of clients) {
-      const byMonth = new Map();
-      c.sessions.filter((s) => s.status !== "cancelled" && s.date).forEach((s) => byMonth.set(s.date.slice(0, 7), (byMonth.get(s.date.slice(0, 7)) || 0) + 1));
-      for (const [month, n] of byMonth) {
-        if (have.has(`${c.id}|${month}`)) continue;
-        out.push({ id: newId(), clientId: c.id, month, sessions: n, amount: Math.round(perSession(c) * n), stage: "not-invoiced", invoiceNo: "", note: "" });
-      }
-    }
+  function baseClients(clients) {
+    const out = {};
+    clients.forEach((c) => (out[c.id] = { budget: budgetFromText(c.paymentTerms), sold: soldFromProgram(c.program), termsDays: textTerms(c) }));
     return out;
   }
 
-  /** Demo: lines from the demo clients' sessions; past months moved along the pipeline. */
-  function demoCollections(clients) {
-    const thisMonth = todayIso().slice(0, 7);
-    const lines = linesFromGantt(clients, []).map((l) => {
-      const c = clients.find((x) => x.id === l.clientId);
-      let stage = "not-invoiced";
-      if (l.month < thisMonth) stage = c && c.payment === "paid" ? "receipt" : c && c.payment === "partial" ? "paid" : "invoiced";
-      return Object.assign(l, { stage, invoiceNo: stage === "not-invoiced" ? "" : `דמו-${l.month.replace("-", "")}` });
-    });
-    const terms = {};
+  /** Demo payment schedules (invented), shaped like Monday's "תשלום 1..N" sub-items. */
+  function demoFinance(clients) {
+    const today = todayIso();
+    const payments = [];
     clients.forEach((c) => {
-      const t = termsFromText(c.paymentTerms);
-      if (t !== undefined) terms[c.id] = t;
+      const total = Number(c.totalAmount) || 0;
+      if (!total) return;
+      const n = Number(c.totalSessions) > 3 ? 3 : 1;
+      const start = c.startDate || today;
+      for (let i = 0; i < n; i++) {
+        const date = addMonths(monthEnd(start.slice(0, 7)), i);
+        let pay = "לפני פעילות", inv = "לפני שליחה", shared = "לא עבר";
+        if (c.payment === "paid") (pay = "שולם"), (inv = "נשלחה קבלה"), (shared = "עבר");
+        else if (c.payment === "partial") {
+          if (i === 0) (pay = "שולם"), (inv = "הונפקה חשבונית"), (shared = "עבר");
+          else if (i === 1) (pay = date < today ? "באיחור" : "מחכה לתשלום"), (inv = "הונפקה חשבונית");
+        } else if (c.payment === "awaiting" && i === 0) (pay = date < today ? "בוצע הפעילות" : "מחכה לתשלום"), (inv = date < today ? "לפני שליחה" : "הונפקה חשבונית");
+        const amount = i === n - 1 ? total - Math.round(total / n) * (n - 1) : Math.round(total / n);
+        payments.push({ id: newId(), clientId: c.id, name: `תשלום ${i + 1}`, date, amount, invoice: inv, payment: pay, shared, terms: "", notes: "(דמה)" });
+      }
     });
-    return { terms, lines };
+    return { kind: "tachles-finance", version: 1, yearTarget: 120000, clients: baseClients(clients), payments };
   }
 
-  function loadCol(clients) {
-    const d = readJson(COL_KEY);
-    if (d && Array.isArray(d.lines) && d.terms && typeof d.terms === "object") return d;
-    const seed = demoCollections(clients);
-    if (d && d.terms && typeof d.terms === "object") Object.assign(seed.terms, d.terms); // terms set in Settings before any lines
-    writeJson(COL_KEY, seed);
+  /** Old "גבייה" model ({terms, lines:[{clientId, month, amount, stage, invoiceNo}]}) → new model. */
+  function migrateOld(old, clients) {
+    const MAP = {
+      "not-invoiced": ["לפני פעילות", "לפני שליחה", "לא עבר"],
+      invoiced: ["מחכה לתשלום", "הונפקה חשבונית", "לא עבר"],
+      paid: ["שולם", "הונפקה חשבונית", "לא עבר"],
+      shared: ["שולם", "הונפקה חשבונית", "עבר"],
+      receipt: ["שולם", "נשלחה קבלה", "עבר"],
+    };
+    const counter = {};
+    const payments = (old.lines || [])
+      .filter((l) => l && l.clientId && /^\d{4}-\d{2}$/.test(l.month))
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .map((l) => {
+        counter[l.clientId] = (counter[l.clientId] || 0) + 1;
+        const [payment, invoice, shared] = MAP[l.stage] || MAP["not-invoiced"];
+        return { id: l.id || newId(), clientId: l.clientId, name: `תשלום ${counter[l.clientId]}`, date: monthEnd(l.month), amount: Number(l.amount) || 0, invoice, payment, shared, terms: "", notes: l.invoiceNo ? `חשבונית ${l.invoiceNo}` : l.note || "" };
+      });
+    const cl = baseClients(clients);
+    Object.keys(old.terms || {}).forEach((id) => {
+      if (!cl[id]) cl[id] = { budget: "", sold: "" };
+      cl[id].termsDays = Number(old.terms[id]);
+    });
+    return { kind: "tachles-finance", version: 1, yearTarget: 0, clients: cl, payments };
+  }
+
+  const validFin = (d) => d && Array.isArray(d.payments) && d.clients && typeof d.clients === "object";
+  function loadFin(clients) {
+    const d = readJson(FIN_KEY);
+    if (validFin(d)) return d;
+    const old = readJson(OLD_COL_KEY);
+    const seed = old && Array.isArray(old.lines) && old.lines.length ? migrateOld(old, clients) : demoFinance(clients);
+    // Settings may have saved payment terms before this page was ever opened → keep them.
+    if (d && d.clients && typeof d.clients === "object")
+      Object.keys(d.clients).forEach((id) => (seed.clients[id] = Object.assign({}, seed.clients[id] || {}, d.clients[id])));
+    writeJson(FIN_KEY, seed);
     return seed;
   }
 
   let clients = [];
-  let col = null;
+  let fin = null;
   let saveOk = true;
-  const saveCol = () => {
-    saveOk = writeJson(COL_KEY, col);
+  const ui = { open: new Set(), filter: "all", q: "" };
+  const save = () => {
+    saveOk = writeJson(FIN_KEY, fin);
     render();
   };
 
   // ---------------------------------------------------------------- model
-  const clientName = (id) => {
-    const c = clients.find((x) => x.id === id);
-    return c ? c.name : "(לקוח שנמחק)";
+  const cInfo = (id) => fin.clients[id] || (fin.clients[id] = { budget: "", sold: "" });
+  const clientTerms = (id) => {
+    const c = fin.clients[id];
+    return c && c.termsDays !== undefined && c.termsDays !== null && c.termsDays !== "" ? Number(c.termsDays) : undefined;
   };
-  /** Terms set here win; otherwise read "שוטף +X" from the client file. */
-  const termsOf = (id) => {
-    if (col.terms[id] !== undefined && col.terms[id] !== null && col.terms[id] !== "") return Number(col.terms[id]);
-    const c = clients.find((x) => x.id === id);
-    return c ? termsFromText(c.paymentTerms) : undefined;
-  };
-  const expectedDate = (l) => {
-    const t = termsOf(l.clientId);
-    return t === undefined ? undefined : addDays(monthEnd(l.month), t);
-  };
+  function lineTerms(p) {
+    const own = termsDays(p.terms);
+    return own !== undefined ? own : clientTerms(p.clientId);
+  }
+  /** Expected money-in date = payment date + "שוטף" days (line's own value, else the client's). */
+  const expected = (p) => (isDate(p.date) && lineTerms(p) !== undefined ? addDays(p.date, lineTerms(p)) : isDate(p.date) ? p.date : "");
+  const isLate = (p, today) => p.payment === "באיחור" || (["מחכה לתשלום", "בוצע הפעילות"].includes(p.payment) && expected(p) && expected(p) < today);
+  const nameOf = (id) => (clients.find((c) => c.id === id) || { name: "(לקוח שנמחק)" }).name;
 
   function model() {
     const today = todayIso();
-    const lines = col.lines.map((l) => Object.assign({}, l, { expected: expectedDate(l), name: clientName(l.clientId) }));
-    const sum = (f) => lines.filter(f).reduce((a, l) => a + (Number(l.amount) || 0), 0);
-    const open = lines.filter((l) => OPEN(l.stage));
-    const overdue = open.filter((l) => l.expected && l.expected < today);
-    const clientIds = [...new Set(lines.map((l) => l.clientId))];
-    const noTerms = clientIds.filter((id) => termsOf(id) === undefined && lines.some((l) => l.clientId === id && OPEN(l.stage)));
+    const rows = clients.map((c) => {
+      const ps = fin.payments.filter((p) => p.clientId === c.id).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+      const total = Number(c.totalAmount) || 0; // עלות כוללת
+      const paid = ps.filter((p) => p.payment === "שולם").reduce((a, p) => a + (Number(p.amount) || 0), 0); // סכום ששולם (Monday formula)
+      const scheduled = ps.reduce((a, p) => a + (Number(p.amount) || 0), 0);
+      const late = ps.filter((p) => isLate(p, today));
+      const next = ps.find((p) => OPEN_PAY.includes(p.payment));
+      const live = c.sessions.filter((s) => s.status !== "cancelled");
+      const done = live.filter((s) => s.status === "done").length;
+      const info = cInfo(c.id);
+      let status = ["אין לוח תשלומים", "#c4c4c4"];
+      if (ps.length) {
+        if (total && paid >= total) status = ["שולם במלואו", PAYMENT["שולם"]];
+        else if (late.length) status = ["באיחור", PAYMENT["באיחור"]];
+        else if (ps.some((p) => p.payment === "מחכה לתשלום" || p.payment === "בוצע הפעילות")) status = ["מחכה לתשלום", PAYMENT["מחכה לתשלום"]];
+        else if (paid > 0) status = ["שולם חלקית", "#579bfc"];
+        else status = ["לפני פעילות", PAYMENT["לפני פעילות"]];
+      }
+      return { c, ps, total, paid, balance: total - paid, scheduled, late, next, done, ordered: Number(c.totalSessions) || live.length, info, status };
+    });
 
-    const byClient = clientIds
-      .map((id) => {
-        const ls = lines.filter((l) => l.clientId === id).sort((a, b) => a.month.localeCompare(b.month));
-        const openLs = ls.filter((l) => OPEN(l.stage));
-        return {
-          id,
-          name: clientName(id),
-          terms: termsOf(id),
-          termsSetHere: col.terms[id] !== undefined && col.terms[id] !== "",
-          open: openLs.reduce((a, l) => a + (Number(l.amount) || 0), 0),
-          next: openLs.map((l) => l.expected).filter(Boolean).sort()[0],
-          lines: ls,
-        };
-      })
-      .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name, "he"));
+    const sum = (f) => rows.reduce((a, r) => a + f(r), 0);
+    const all = fin.payments;
+    const late = all.filter((p) => isLate(p, today));
+    const toInvoice = all.filter((p) => ["בוצע הפעילות", "מחכה לתשלום", "באיחור"].includes(p.payment) && ["לפני שליחה", "לא נשלחה"].includes(p.invoice));
+    const notShared = all.filter((p) => p.payment === "שולם" && p.shared !== "עבר");
 
-    // expected cash-in by month (open lines with an expected date)
-    const cashIn = new Map();
-    open.forEach((l) => l.expected && cashIn.set(l.expected.slice(0, 7), (cashIn.get(l.expected.slice(0, 7)) || 0) + (Number(l.amount) || 0)));
+    const cash = new Map();
+    all.filter((p) => OPEN_PAY.includes(p.payment) && expected(p)).forEach((p) => {
+      const k = expected(p).slice(0, 7);
+      cash.set(k, (cash.get(k) || 0) + (Number(p.amount) || 0));
+    });
 
-    // reconciliation: client file ↔ billing lines ↔ Gantt sessions (read-only)
-    const reco = [];
-    for (const c of clients) {
-      const ls = lines.filter((l) => l.clientId === c.id);
-      const billed = ls.reduce((a, l) => a + (Number(l.amount) || 0), 0);
-      const paid = ls.filter((l) => RECEIVED(l.stage)).reduce((a, l) => a + (Number(l.amount) || 0), 0);
-      const sessions = c.sessions.filter((s) => s.status !== "cancelled").length;
-      const gaps = [];
-      if (sessions && !ls.length) gaps.push("יש מפגשים בגאנט ואין שורות חיוב");
-      if (c.totalAmount && Math.abs(c.totalAmount - billed) > 1 && ls.length) gaps.push(`סכום העסקה בתיק הלקוח ${ils(c.totalAmount)} מול שורות חיוב ${ils(billed)}`);
-      if (c.paidAmount != null && Math.abs((c.paidAmount || 0) - paid) > 1 && ls.length) gaps.push(`"שולם" בתיק הלקוח ${ils(c.paidAmount)} מול התקבל בגבייה ${ils(paid)}`);
-      if (c.payment === "paid" && ls.some((l) => OPEN(l.stage))) gaps.push('בתיק הלקוח "שולם במלואו" אבל יש שורות פתוחות');
-      if (!c.totalAmount && ls.length) gaps.push("אין סכום עסקה בתיק הלקוח");
-      if (gaps.length) reco.push({ id: c.id, name: c.name, gaps });
-    }
-    lines.filter((l) => !clients.some((c) => c.id === l.clientId)).length && reco.push({ id: "", name: "(שורות של לקוח שנמחק)", gaps: ["יש שורות חיוב ללקוח שכבר לא קיים בתיקי הלקוחות"] });
+    const checks = [];
+    rows.forEach((r) => {
+      if (!r.ps.length && r.total) checks.push([r.c.name, "אין לוח תשלומים (אין שורות תשלום)"]);
+      if (r.ps.length && r.total && Math.abs(r.scheduled - r.total) > 1) checks.push([r.c.name, `סכום שורות התשלום ${ils(r.scheduled)} ≠ עלות כוללת ${ils(r.total)}`]);
+      if (r.ps.length && !r.total) checks.push([r.c.name, "אין עלות כוללת בתיק הלקוח"]);
+      if (r.ps.some((p) => OPEN_PAY.includes(p.payment) && lineTerms(p) === undefined)) checks.push([r.c.name, 'חסר "שוטף" — אין צפי תשלום']);
+      if (!r.info.budget) checks.push([r.c.name, "חסר מקור תקציב"]);
+    });
+    toInvoice.forEach((p) => checks.push([nameOf(p.clientId), `${p.name}: "${p.payment}" אבל החשבונית "${p.invoice}"`]));
+    notShared.forEach((p) => checks.push([nameOf(p.clientId), `${p.name}: שולם ועוד לא עבר לחשבון המשותף`]));
 
-    const failures = [];
-    if (overdue.length) failures.push(`${overdue.length} חיובים עברו את מועד התשלום הצפוי (${ils(overdue.reduce((a, l) => a + (Number(l.amount) || 0), 0))})`);
-    if (noTerms.length) failures.push(`אי אפשר לחזות מועד תשלום — חסר "שוטף + X" ל-${noTerms.length} לקוחות`);
-    const notInvoicedPast = lines.filter((l) => l.stage === "not-invoiced" && l.month < today.slice(0, 7));
-    if (notInvoicedPast.length) failures.push(`${notInvoicedPast.length} חודשים שעברו בלי חשבונית (${ils(notInvoicedPast.reduce((a, l) => a + (Number(l.amount) || 0), 0))})`);
-
-    return {
-      today,
-      lines,
-      billed: sum(() => true),
-      invoiced: sum((l) => l.stage !== "not-invoiced"),
-      received: sum((l) => RECEIVED(l.stage)),
-      openSum: sum((l) => OPEN(l.stage)),
-      overdue,
-      noTerms,
-      byClient,
-      cashIn,
-      reco,
-      failures,
-    };
+    return { today, rows, total: sum((r) => r.total), paid: sum((r) => r.paid), balance: sum((r) => r.balance), late, lateSum: late.reduce((a, p) => a + (Number(p.amount) || 0), 0), toInvoice, cash, checks };
   }
 
   // ---------------------------------------------------------------- UI
-  const ui = { openFolds: new Set(["clients"]), openClients: new Set(), adding: null };
-
-  function stat(label, value, tone, sub) {
-    const color = tone === "bad" ? "var(--red)" : tone === "warn" ? "var(--amber)" : tone === "good" ? "var(--green)" : "inherit";
-    return `<div class="panel"><div class="small muted">${label}</div><div class="num" style="font-size:24px;font-weight:700;color:${color}">${value}</div>${sub ? `<div class="small muted">${sub}</div>` : ""}</div>`;
+  function tile(label, value, sub, progress, color, tone) {
+    const c = tone === "bad" ? "var(--red)" : tone === "warn" ? "var(--amber)" : "inherit";
+    return `<div class="panel"><div class="small muted">${label}</div><div class="num" style="font-size:22px;font-weight:700;color:${c}">${value}</div>${
+      progress != null ? `<div class="sc-bar"><span style="width:${Math.min(100, Math.round(progress * 100))}%;background:${color || "#0f766e"}"></span></div>` : ""
+    }${sub ? `<div class="small muted">${sub}</div>` : ""}</div>`;
   }
-  function fold(id, title, count, tone, body) {
-    const badge = tone === "bad" ? "background:#fef2f2;color:#b91c1c" : tone === "warn" ? "background:#fffbeb;color:#92400e" : "background:var(--slate-soft);color:var(--slate)";
-    return `<details class="card op-fold" data-fold="${id}" ${ui.openFolds.has(id) ? "open" : ""}>
-      <summary><span class="op-ft">${title}</span>${count != null ? `<span class="chip num" style="${badge}">${count}</span>` : ""}<span class="op-caret">▼</span></summary>
-      <div class="op-body">${body}</div></details>`;
-  }
+  const sel = (attrs, opts, value, colors) =>
+    `<select class="field fx-sel" ${attrs} ${colors && colors[value] ? `style="border-inline-start:6px solid ${colors[value]}"` : ""}>${opts
+      .map((o) => `<option value="${esc(o)}" ${o === value ? "selected" : ""}>${esc(o || "—")}</option>`)
+      .join("")}</select>`;
 
-  function pipelineHtml(m) {
-    const months = [...new Set(m.lines.map((l) => l.month))].sort();
-    if (!months.length) return `<p class="muted small" style="margin:0">אין שורות חיוב.</p>`;
-    const thisMonth = m.today.slice(0, 7);
-    const cell = (mo, st) => {
-      const v = m.lines.filter((l) => l.month === mo && l.stage === st).reduce((a, l) => a + (Number(l.amount) || 0), 0);
-      return `<td class="num cl-n">${v ? ils(v) : "—"}</td>`;
-    };
-    return `<div class="g-scroll"><table class="g-table" style="min-width:680px"><thead><tr><th>חודש</th>${STAGES.map(([, l]) => `<th class="cl-n">${l}</th>`).join("")}<th class="cl-n">סה״כ</th></tr></thead>
-      <tbody>${months
-        .map(
-          (mo) => `<tr class="${mo === thisMonth ? "g-today" : ""}"><td style="font-weight:500">${monthLabel(mo)}</td>${STAGES.map(([k]) => cell(mo, k)).join("")}
-          <td class="num cl-n" style="font-weight:600">${ils(m.lines.filter((l) => l.month === mo).reduce((a, l) => a + (Number(l.amount) || 0), 0))}</td></tr>`,
-        )
-        .join("")}</tbody></table></div>`;
-  }
-
-  function clientsHtml(m) {
-    if (!m.byClient.length) return `<p class="muted small" style="margin:0">אין שורות חיוב. אפשר ליצור אותן מהגאנט בכפתור למעלה.</p>`;
-    return `<div class="op-grid">${m.byClient
-      .map((c) => {
-        const open = ui.openClients.has(c.id);
-        return `<details class="op-loop" data-client="${esc(c.id)}" ${open ? "open" : ""}>
-          <summary><span class="flex1" style="font-weight:500">${esc(c.name)}</span>
-            ${c.terms === undefined ? (c.open > 0 ? `<span class="chip c-amber">חסר שוטף</span>` : "") : `<span class="chip c-slate">שוטף + ${c.terms}</span>`}
-            <span class="num" style="font-weight:600">${ils(c.open)}</span>
-            ${c.next ? `<span class="small num" style="color:${c.next < m.today ? "var(--red)" : "var(--muted)"}">צפי ${dm(c.next)}</span>` : ""}</summary>
-          <div class="op-loop-body">
-            <label class="cl-terms">שוטף + <input class="field num" type="number" min="0" max="365" data-terms="${esc(c.id)}" value="${c.termsSetHere ? esc(col.terms[c.id]) : ""}" placeholder="${c.terms !== undefined && !c.termsSetHere ? esc(c.terms) : "ימים"}"> ימים
-              ${c.terms !== undefined && !c.termsSetHere ? `<span class="small muted">(נלקח מתיק הלקוח)</span>` : ""}</label>
-            <div class="g-scroll"><table class="g-table cl-lines"><thead><tr><th>חודש</th><th>שלב</th><th class="cl-n">סכום ₪</th><th>חשבונית</th><th>צפי</th><th></th></tr></thead><tbody>
-            ${c.lines
-              .map(
-                (l) => `<tr><td class="nowrap">${monthLabel(l.month)}${l.sessions ? ` <span class="small muted">(${l.sessions} מפ׳)</span>` : ""}</td>
-                <td><select class="field" data-stage="${esc(l.id)}">${STAGES.map(([k, lab]) => `<option value="${k}" ${k === l.stage ? "selected" : ""}>${lab}</option>`).join("")}</select></td>
-                <td><input class="field num cl-amt" type="number" min="0" data-amount="${esc(l.id)}" value="${esc(l.amount)}"></td>
-                <td><input class="field cl-inv" data-invoice="${esc(l.id)}" value="${esc(l.invoiceNo || "")}" placeholder="מס׳"></td>
-                <td class="num nowrap small" style="color:${l.expected && OPEN(l.stage) && l.expected < m.today ? "var(--red)" : "var(--muted)"}">${l.expected ? dm(l.expected) : "—"}</td>
-                <td><button class="g-mini danger" data-del-line="${esc(l.id)}" aria-label="מחיקת שורה">✕</button></td></tr>`,
-              )
-              .join("")}</tbody></table></div>
-            <div class="btns"><button class="g-mini" data-add-line="${esc(c.id)}">+ שורת חיוב</button></div>
-            ${ui.adding === c.id ? addLineForm(c.id) : ""}
-          </div></details>`;
+  function paymentsTable(r) {
+    const today = todayIso();
+    const lines = r.ps
+      .map((p) => {
+        const ct = clientTerms(p.clientId);
+        return `<tr class="${isLate(p, today) ? "fx-late" : ""}">
+        <td><input class="field fx-in" data-p="${esc(p.id)}" data-f="name" value="${esc(p.name)}" maxlength="40" style="width:90px"></td>
+        <td><input class="field fx-in" type="date" data-p="${esc(p.id)}" data-f="date" value="${esc(p.date || "")}"></td>
+        <td><input class="field fx-in num" type="number" min="0" data-p="${esc(p.id)}" data-f="amount" value="${esc(p.amount)}" style="width:90px"></td>
+        <td>${sel(`data-p="${esc(p.id)}" data-f="invoice"`, Object.keys(INVOICE), p.invoice, INVOICE)}</td>
+        <td>${sel(`data-p="${esc(p.id)}" data-f="payment"`, Object.keys(PAYMENT), p.payment, PAYMENT)}</td>
+        <td>${sel(`data-p="${esc(p.id)}" data-f="shared"`, Object.keys(SHARED), p.shared, SHARED)}</td>
+        <td><input class="field fx-in" data-p="${esc(p.id)}" data-f="terms" value="${esc(p.terms || "")}" placeholder="${ct !== undefined ? "+" + ct : ""}" maxlength="20" style="width:70px"></td>
+        <td class="small num nowrap">${expected(p) ? dm(expected(p)) : "—"}</td>
+        <td><input class="field fx-in" data-p="${esc(p.id)}" data-f="notes" value="${esc(p.notes || "")}" maxlength="200" style="min-width:110px"></td>
+        <td><button class="g-mini danger" data-del-pay="${esc(p.id)}" aria-label="מחיקת תשלום">✕</button></td></tr>`;
       })
-      .join("")}</div>`;
+      .join("");
+    return `<div class="g-scroll"><table class="g-table fx-pays"><thead><tr><th>שם</th><th>תאריך תשלום</th><th>סכום לתשלום</th><th>סטטוס חשבונית</th><th>סטטוס תשלום</th><th>עבר לחשבון המשותף</th><th>שוטף</th><th>צפי כניסה</th><th>הערות</th><th></th></tr></thead>
+      <tbody>${lines || '<tr><td colspan="10" class="small muted">אין שורות תשלום.</td></tr>'}</tbody></table></div>`;
   }
 
-  function addLineForm(clientId) {
-    return `<form id="lineForm" data-client="${esc(clientId)}" class="panel" style="margin-top:8px">
-      <div class="grid2">
-        <label class="f"><span>חודש *</span><input class="field" type="month" name="month" required value="${todayIso().slice(0, 7)}"></label>
-        <label class="f"><span>סכום ₪ *</span><input class="field" type="number" min="0" name="amount" required></label>
-        <label class="f"><span>שלב</span><select class="field" name="stage">${STAGES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
-        <label class="f"><span>מס׳ חשבונית</span><input class="field" name="invoiceNo" maxlength="40"></label>
-      </div>
-      <div class="btns"><button type="submit" class="primary">הוספה</button><button type="button" data-cancel-line>ביטול</button></div></form>`;
-  }
-
-  function cashHtml(m) {
-    const months = [...m.cashIn.keys()].sort();
-    if (!months.length) return `<p class="muted small" style="margin:0">אין צפי — אין שורות פתוחות עם "שוטף + X".</p>`;
-    const max = Math.max(...m.cashIn.values());
-    return `<ul class="cl-bars">${months
-      .map((mo) => {
-        const v = m.cashIn.get(mo);
-        return `<li><span class="cl-bl">${monthLabel(mo)}</span><span class="cl-bt"><span class="cl-bf ${mo < m.today.slice(0, 7) ? "cl-bf-late" : ""}" style="width:${Math.max(3, Math.round((v / max) * 100))}%"></span></span><span class="num cl-bv">${ils(v)}</span></li>`;
-      })
-      .join("")}</ul><p class="small muted" style="margin:6px 0 0">צפי = סוף חודש החיוב + "שוטף" של הלקוח. אדום = חודש שכבר עבר (באיחור).</p>`;
-  }
-
-  function recoHtml(m) {
-    if (!m.reco.length) return `<p class="muted small" style="margin:0">אין פערים ✓</p>`;
-    return `<ul class="op-alerts" style="border:0">${m.reco
-      .map((r) => `<li><span class="op-sev" style="background:#f59e0b"></span><div class="flex1"><div style="font-weight:500">${esc(r.name)}</div><ul class="tw-miss">${r.gaps.map((g) => `<li>${esc(g)}</li>`).join("")}</ul></div></li>`)
-      .join("")}</ul><p class="small muted" style="margin:6px 0 0">קריאה בלבד: משווה בין תיק הלקוח (סכום עסקה ו"שולם"), שורות הגבייה והמפגשים בגאנט. מתקנים בעמוד המתאים.</p>`;
+  function clientRow(r) {
+    const open = ui.open.has(r.c.id);
+    const paidPct = r.total ? r.paid / r.total : 0;
+    const progPct = r.ordered ? r.done / r.ordered : 0;
+    return `<details class="card fx-client" data-client="${esc(r.c.id)}" ${open ? "open" : ""}>
+      <summary>
+        <span class="fx-name">${esc(r.c.name)} ${chip(r.status[0], r.status[1])}</span>
+        <span class="fx-col"><span class="small muted">שולם</span><span class="num small">${ils(r.paid)} / ${ils(r.total)}</span><span class="sc-bar"><span style="width:${Math.min(100, Math.round(paidPct * 100))}%;background:#037f4c"></span></span></span>
+        <span class="fx-col"><span class="small muted">תוכנית</span><span class="num small">${r.done}/${r.ordered} מפגשים</span><span class="sc-bar"><span style="width:${Math.min(100, Math.round(progPct * 100))}%;background:#7c3aed"></span></span></span>
+        <span class="fx-col"><span class="small muted">יתרה לגבייה</span><span class="num" style="font-weight:600">${ils(r.balance)}</span></span>
+        <span class="fx-col"><span class="small muted">תשלום הבא</span><span class="num small">${r.next ? `${dm(r.next.date)} · ${ils(r.next.amount)}` : "—"}</span></span>
+      </summary>
+      <div class="fx-body">
+        <div class="fx-fields">
+          <label class="small">מקור תקציב ${sel(`data-c="${esc(r.c.id)}" data-f="budget"`, [""].concat(BUDGET), r.info.budget || "")}</label>
+          <label class="small">מה נמכר ${sel(`data-c="${esc(r.c.id)}" data-f="sold"`, [""].concat(SOLD), r.info.sold || "")}</label>
+          <label class="small">שוטף + <input class="field fx-in num" type="number" min="0" max="365" data-c="${esc(r.c.id)}" data-f="termsDays" value="${r.info.termsDays != null ? esc(r.info.termsDays) : ""}" style="width:70px"> ימים (ללקוח)</label>
+          <span class="small muted">עלות כוללת ${ils(r.total)} — נערכת ב<a href="./clients.html">תיק הלקוח</a></span>
+        </div>
+        ${paymentsTable(r)}
+        <div class="btns"><button class="g-mini" data-add-pay="${esc(r.c.id)}">+ תשלום</button>${
+          r.total && !r.ps.length ? `<button class="g-mini" data-split="${esc(r.c.id)}">יצירת לוח תשלומים (3 תשלומים)</button>` : ""
+        }</div>
+      </div></details>`;
   }
 
   function render() {
-    const prof = window.TachlesGate && window.TachlesGate.session && window.TachlesGate.session();
-    const restricted = prof && (prof.profile === "instructor" || prof.profile === "viewer");
+    const s = window.TachlesGate && window.TachlesGate.session && window.TachlesGate.session();
+    const restricted = s && s.profile !== "admin" && s.profile !== "finance";
     $("#restricted").hidden = !restricted;
     $("#content").hidden = !!restricted;
     if (restricted) return;
 
     const m = model();
     $("#saveErr").hidden = saveOk;
+    const target = Number(fin.yearTarget) || 0;
+    $("#target").value = target || "";
     $("#stats").innerHTML =
-      stat("לחיוב (כל השורות)", ils(m.billed), undefined, `${ils(m.invoiced)} הוצאה חשבונית`) +
-      stat("התקבל", ils(m.received), "good") +
-      stat("פתוח לגבייה", ils(m.openSum), m.overdue.length ? "bad" : undefined, `${m.overdue.length} באיחור מול שוטף`) +
-      stat('לקוחות בלי "שוטף"', m.noTerms.length, m.noTerms.length ? "warn" : "good", "התראה אחת ללקוח");
+      tile("עלות כוללת (חוזים)", ils(m.total), target ? `יעד שנתי ${ils(target)} · ${pct(m.total / target)}` : "לא הוגדר יעד שנתי", target ? m.total / target : null) +
+      tile("סכום ששולם", ils(m.paid), `${pct(m.total ? m.paid / m.total : 0)} מהחוזים`, m.total ? m.paid / m.total : null, "#037f4c") +
+      tile("יתרה לגבייה", ils(m.balance), "עלות כוללת פחות ששולם") +
+      tile("באיחור", ils(m.lateSum), `${m.late.length} תשלומים`, null, null, m.late.length ? "bad" : undefined) +
+      tile("לשלוח חשבונית", String(m.toInvoice.length), "פעילות בוצעה / ממתין, חשבונית לא יצאה", null, null, m.toInvoice.length ? "warn" : undefined);
 
-    $("#failures").innerHTML = m.failures.length
-      ? `<div class="panel" style="border-color:#fca5a5;background:#fef2f2"><h4 style="color:#991b1b">נקודות כשל</h4><ul style="margin:0;padding-inline-start:18px;font-size:14px;color:#7f1d1d">${m.failures
-          .map((f) => `<li>${esc(f)}</li>`)
-          .join("")}</ul></div>`
-      : "";
+    const counts = { all: m.rows.length, late: m.rows.filter((r) => r.late.length).length, open: m.rows.filter((r) => r.balance > 0).length, done: m.rows.filter((r) => r.total && r.paid >= r.total).length };
+    const F = [["all", "הכל"], ["late", "באיחור"], ["open", "יתרה פתוחה"], ["done", "שולם במלואו"]];
+    $("#filters").innerHTML =
+      F.map(([k, l]) => `<button class="dc-f${ui.filter === k ? " on" : ""}" data-filter="${k}">${l} ${counts[k]}</button>`).join("") +
+      `<input id="fq" class="field" type="search" placeholder="חיפוש לקוח…" value="${esc(ui.q)}" style="width:180px;padding:4px 8px">`;
+    const list = m.rows
+      .filter((r) => (ui.filter === "all" ? true : ui.filter === "late" ? r.late.length : ui.filter === "open" ? r.balance > 0 : r.total && r.paid >= r.total))
+      .filter((r) => !ui.q || r.c.name.includes(ui.q))
+      .sort((a, b) => b.late.length - a.late.length || b.balance - a.balance);
+    $("#clientsFin").innerHTML = list.length ? list.map(clientRow).join("") : '<div class="card empty">אין לקוחות שמתאימים לסינון.</div>';
 
-    $("#folds").innerHTML =
-      fold("clients", "לקוחות — יתרה פתוחה וצפי תשלום", m.byClient.length, m.overdue.length ? "bad" : undefined, clientsHtml(m)) +
-      fold("pipeline", "צינור גבייה לפי חודש", null, undefined, pipelineHtml(m)) +
-      fold("cash", "צפי כניסות לפי חודש", null, undefined, cashHtml(m)) +
-      fold("reco", "התאמות: תיק לקוח ↔ גבייה ↔ גאנט", m.reco.length, m.reco.length ? "warn" : undefined, recoHtml(m));
+    const months = [...m.cash.keys()].sort();
+    const max = Math.max(1, ...m.cash.values());
+    $("#cash").innerHTML = months.length
+      ? `<ul class="cl-bars">${months
+          .map((k) => `<li><span class="cl-bl">${monthLabel(k)}</span><span class="cl-bt"><span class="cl-bf ${k < m.today.slice(0, 7) ? "cl-bf-late" : ""}" style="width:${Math.max(3, Math.round((m.cash.get(k) / max) * 100))}%"></span></span><span class="num cl-bv">${ils(m.cash.get(k))}</span></li>`)
+          .join("")}</ul><p class="small muted" style="margin:6px 0 0">צפי = תאריך התשלום + "שוטף". אדום = חודש שכבר עבר.</p>`
+      : '<p class="small muted" style="margin:0">אין תשלומים פתוחים.</p>';
+    $("#checksCount").textContent = `(${m.checks.length})`;
+    $("#checks").innerHTML = m.checks.length
+      ? `<ul class="op-alerts" style="border:0">${m.checks.map(([n, t]) => `<li><span class="op-sev" style="background:#f59e0b"></span><div class="flex1"><div style="font-weight:500">${esc(n)}</div><div class="small muted">${esc(t)}</div></div></li>`).join("")}</ul>`
+      : '<p class="small muted" style="margin:0">אין פערים ✓</p>';
   }
 
   // ---------------------------------------------------------------- backup
-  function exportCol() {
+  function exportFin() {
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(col, null, 2)], { type: "application/json" }));
-    a.download = `tachles-collections_${todayIso()}.json`;
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(fin, null, 2)], { type: "application/json" }));
+    a.download = `tachles-finance_${todayIso()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  function importCol(file) {
+  function importFin(file) {
     const r = new FileReader();
     r.onload = () => {
       try {
         const d = JSON.parse(String(r.result));
-        const ok = d && typeof d.terms === "object" && Array.isArray(d.lines) && d.lines.every((l) => l && typeof l.clientId === "string" && /^\d{4}-\d{2}$/.test(l.month) && STAGE_LABEL[l.stage]);
-        if (!ok) throw new Error("format");
-        if (!confirm(`לייבא ${d.lines.length} שורות חיוב? נתוני הגבייה הנוכחיים בדפדפן הזה יוחלפו.`)) return;
-        col = d;
-        saveCol();
+        let next;
+        if (validFin(d) && d.payments.every((p) => p && typeof p.clientId === "string" && PAYMENT[p.payment] && INVOICE[p.invoice])) next = d;
+        else if (d && Array.isArray(d.lines) && d.terms && typeof d.terms === "object") next = migrateOld(d, clients); // old "ייצוא גבייה" file
+        else throw new Error("format");
+        if (!confirm(`לייבא ${next.payments.length} שורות תשלום${next === d ? "" : " (מקובץ גבייה ישן — יומר למבנה החדש)"}? הנתונים הפיננסיים בדפדפן הזה יוחלפו.`)) return;
+        fin = next;
+        save();
       } catch (e) {
-        alert("הקובץ לא תקין — צריך קובץ שיוצא מעמוד הגבייה (ייצוא גבייה).");
+        alert('הקובץ לא תקין — צריך קובץ שיוצא מעמוד "ניהול פיננסי" (או קובץ "ייצוא גבייה" ישן).');
       }
     };
     r.readAsText(file);
   }
 
   // ---------------------------------------------------------------- events
-  const findLine = (id) => col.lines.find((l) => l.id === id);
   document.addEventListener(
     "toggle",
     (e) => {
       const t = e.target;
-      if (!t.matches) return;
-      if (t.matches("details[data-fold]")) t.open ? ui.openFolds.add(t.dataset.fold) : ui.openFolds.delete(t.dataset.fold);
-      if (t.matches("details[data-client]")) t.open ? ui.openClients.add(t.dataset.client) : ui.openClients.delete(t.dataset.client);
+      if (t.matches && t.matches("details[data-client]")) t.open ? ui.open.add(t.dataset.client) : ui.open.delete(t.dataset.client);
     },
     true,
   );
+  document.addEventListener("input", (e) => {
+    if (e.target.id !== "fq") return;
+    ui.q = e.target.value.trim();
+    const pos = e.target.selectionStart;
+    render();
+    const f = $("#fq");
+    f.focus();
+    f.setSelectionRange(pos, pos);
+  });
   document.addEventListener("change", (e) => {
     const t = e.target;
     const d = t.dataset || {};
-    if (d.stage) return (findLine(d.stage).stage = t.value), saveCol();
-    if (d.amount) return (findLine(d.amount).amount = Math.max(0, Number(t.value) || 0)), saveCol();
-    if (d.invoice) return (findLine(d.invoice).invoiceNo = t.value.trim().slice(0, 40)), saveCol();
-    if (d.terms) {
-      const v = t.value.trim();
-      if (v === "") delete col.terms[d.terms];
-      else col.terms[d.terms] = Math.min(365, Math.max(0, Math.round(Number(v) || 0)));
-      return saveCol();
+    if (d.p) {
+      const p = fin.payments.find((x) => x.id === d.p);
+      if (!p) return;
+      const v = t.value;
+      if (d.f === "amount") p.amount = Math.max(0, Number(v) || 0);
+      else if (d.f === "date") p.date = isDate(v) ? v : "";
+      else if (d.f === "invoice" && INVOICE[v]) p.invoice = v;
+      else if (d.f === "payment" && PAYMENT[v]) p.payment = v;
+      else if (d.f === "shared" && SHARED[v]) p.shared = v;
+      else if (d.f === "name") p.name = v.trim().slice(0, 40) || p.name;
+      else if (d.f === "terms") p.terms = v.trim().slice(0, 20);
+      else if (d.f === "notes") p.notes = v.trim().slice(0, 200);
+      return save();
     }
-    if (t.id === "importCol" && t.files[0]) {
-      importCol(t.files[0]);
+    if (d.c) {
+      const info = cInfo(d.c);
+      if (d.f === "budget") info.budget = BUDGET.includes(t.value) ? t.value : "";
+      if (d.f === "sold") info.sold = SOLD.includes(t.value) ? t.value : "";
+      if (d.f === "termsDays") {
+        if (t.value.trim() === "") delete info.termsDays;
+        else info.termsDays = Math.min(365, Math.max(0, Math.round(Number(t.value) || 0)));
+      }
+      return save();
+    }
+    if (t.id === "target") {
+      fin.yearTarget = Math.max(0, Math.round(Number(t.value) || 0));
+      return save();
+    }
+    if (t.id === "importFin" && t.files[0]) {
+      importFin(t.files[0]);
       t.value = "";
     }
   });
@@ -391,57 +438,45 @@
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    if (d.delLine) {
-      if (!confirm("למחוק את שורת החיוב?")) return;
-      col.lines = col.lines.filter((l) => l.id !== d.delLine);
-      return saveCol();
+    if (d.filter) return (ui.filter = d.filter), render();
+    if (d.addPay) {
+      const n = fin.payments.filter((p) => p.clientId === d.addPay).length + 1;
+      fin.payments.push({ id: newId(), clientId: d.addPay, name: `תשלום ${n}`, date: todayIso(), amount: 0, invoice: "לפני שליחה", payment: "לפני פעילות", shared: "לא עבר", terms: "", notes: "" });
+      ui.open.add(d.addPay);
+      return save();
     }
-    if (d.addLine) return (ui.adding = d.addLine), ui.openClients.add(d.addLine), render();
-    if (d.cancelLine !== undefined) return (ui.adding = null), render();
-    if (b.id === "fromGantt") {
-      const added = linesFromGantt(clients, col.lines);
-      if (!added.length) return alert("אין חודשים חדשים — לכל לקוח כבר יש שורה לכל חודש עם מפגשים.");
-      if (!confirm(`ליצור ${added.length} שורות חיוב חדשות מהגאנט (מחיר למפגש = סכום העסקה ÷ מספר המפגשים)? שורות קיימות לא ישתנו.`)) return;
-      col.lines = col.lines.concat(added);
-      ui.openFolds.add("clients");
-      return saveCol();
+    if (d.split) {
+      const c = clients.find((x) => x.id === d.split);
+      if (!c || !c.totalAmount) return;
+      const start = (c.startDate || todayIso()).slice(0, 7);
+      const base = Math.round(c.totalAmount / 3);
+      [0, 1, 2].forEach((i) =>
+        fin.payments.push({ id: newId(), clientId: c.id, name: `תשלום ${i + 1}`, date: addMonths(monthEnd(start), i), amount: i === 2 ? c.totalAmount - base * 2 : base, invoice: "לפני שליחה", payment: "לפני פעילות", shared: "לא עבר", terms: "", notes: "" }),
+      );
+      ui.open.add(c.id);
+      return save();
     }
-    if (b.id === "exportCol") return exportCol();
-    if (b.id === "resetCol") {
-      if (!confirm("להחזיר את נתוני הגבייה לדמה? כל שורות החיוב ותנאי התשלום בדפדפן הזה יוחלפו. מומלץ לייצא קודם.")) return;
-      col = demoCollections(clients);
-      return saveCol();
+    if (d.delPay) {
+      if (!confirm("למחוק את שורת התשלום?")) return;
+      fin.payments = fin.payments.filter((p) => p.id !== d.delPay);
+      return save();
     }
-  });
-  document.addEventListener("submit", (e) => {
-    const f = e.target;
-    if (f.id !== "lineForm") return;
-    e.preventDefault();
-    if (!/^\d{4}-\d{2}$/.test(f.elements.month.value)) return;
-    col.lines.push({
-      id: newId(),
-      clientId: f.dataset.client,
-      month: f.elements.month.value,
-      amount: Math.max(0, Number(f.elements.amount.value) || 0),
-      stage: f.elements.stage.value,
-      invoiceNo: f.elements.invoiceNo.value.trim().slice(0, 40),
-      note: "",
-    });
-    ui.adding = null;
-    saveCol();
+    if (b.id === "exportFin") return exportFin();
+    if (b.id === "resetFin") {
+      if (!confirm("להחזיר את הנתונים הפיננסיים לדמה? כל שורות התשלום בדפדפן הזה יוחלפו. מומלץ לייצא קודם.")) return;
+      fin = demoFinance(clients);
+      return save();
+    }
   });
   window.addEventListener("storage", (e) => {
     if (e.key === CLIENTS_KEY) clients = loadClients();
-    if (e.key === COL_KEY) col = loadCol(clients);
-    if (e.key === CLIENTS_KEY || e.key === COL_KEY || e.key === "tachles-gate-v1") render();
+    if (e.key === FIN_KEY) fin = loadFin(clients);
+    if ([CLIENTS_KEY, FIN_KEY, "tachles-gate-v1"].includes(e.key)) render();
   });
-  window.addEventListener("tachles-gate-change", () => {
-    render();
-  });
+  window.addEventListener("tachles-gate-change", render);
 
   // ---------------------------------------------------------------- start
   clients = loadClients();
-  col = loadCol(clients);
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", render);
-  else render();
+  fin = loadFin(clients);
+  render();
 })();

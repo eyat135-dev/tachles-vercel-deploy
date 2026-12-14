@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>תכל'ס — גבייה</title>
+<title>תכל'ס — ניהול פיננסי</title>
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="./styles.css">
 <script src="./gate.js"></script>
@@ -14,11 +14,10 @@
   <nav class="nav">
     <a href="./index.html">דף הבית</a>
     <a href="./dashboard.html">שבועיים קדימה</a>
-    <a href="./schools.html">בתי ספר</a>
     <a href="./clients.html">לקוחות</a>
     <a href="./gantt.html">גאנט</a>
     <a href="./ops.html">תפעול</a>
-    <a href="./collections.html" class="on">גבייה</a>
+    <a href="./collections.html" class="on">ניהול פיננסי</a>
     <a href="./settings.html">הגדרות</a>
     <a href="./layers-map.html">מפת השכבות</a>
   </nav>
@@ -27,35 +26,42 @@
 
 <main class="wrap">
   <div id="restricted" class="card empty" hidden>
-    <p style="margin:0 0 6px;font-weight:600">עמוד הגבייה מיועד לפרופיל ניהול או תפעול.</p>
+    <p style="margin:0 0 6px;font-weight:600">"ניהול פיננסי" מיועד לפרופיל ניהול או פיננסים.</p>
     <p class="small" style="margin:0">אפשר לנעול ולהיכנס מחדש עם פרופיל אחר. (זו הפרדה לנוחות בלבד, לא אבטחה.)</p>
   </div>
 
   <div id="content">
     <div class="head">
       <div>
-        <h1>גבייה</h1>
-        <div class="small muted">שורת חיוב לכל לקוח בכל חודש · צפי תשלום לפי "שוטף + X" ברמת לקוח</div>
+        <h1>ניהול פיננסי</h1>
+        <div class="small muted">לפי מבנה לוח מאנדיי "ניהול לקוחות" ותתי-הפריטים של התשלומים · נתוני דמה בלבד, בלי חיבור למאנדיי</div>
       </div>
       <span id="saveErr" class="chip" style="background:var(--red-soft);color:var(--red)" hidden>השמירה בדפדפן נכשלה — ייצאו גיבוי</span>
       <div class="actions">
-        <button id="fromGantt" class="primary">יצירת שורות מהגאנט</button>
-        <button id="exportCol">ייצוא גבייה</button>
-        <label class="btn" for="importCol">ייבוא גבייה</label>
-        <input type="file" id="importCol" accept=".json,application/json" hidden>
-        <button id="resetCol" class="muted">איפוס לדמה</button>
+        <label class="small" style="display:flex;align-items:center;gap:6px">יעד שנתי ₪ <input id="target" class="field num" type="number" min="0" style="width:110px;padding:5px 8px"></label>
+        <button id="exportFin">ייצוא פיננסים</button>
+        <label class="btn" for="importFin">ייבוא פיננסים</label>
+        <input type="file" id="importFin" accept=".json,application/json" hidden>
+        <button id="resetFin" class="muted">איפוס לדמה</button>
       </div>
     </div>
 
-    <div id="stats" class="tw-stats"></div>
-    <div id="failures" style="margin-top:12px"></div>
-    <div id="folds" class="stack" style="margin-top:14px"></div>
+    <div id="stats" class="sc-stats" style="margin-top:14px"></div>
+
+    <h2 class="cv-h" style="margin-top:20px">לקוחות — סטטוס תשלום והתקדמות</h2>
+    <div id="filters" class="dc-filters"></div>
+    <div id="clientsFin" class="stack"></div>
+
+    <div class="sc-grid">
+      <section class="card sc-panel"><h3>צפי כניסות לפי חודש</h3><div id="cash"></div></section>
+      <section class="card sc-panel"><h3>בדיקות ופערים <span class="small muted num" style="font-weight:400" id="checksCount"></span></h3><div id="checks"></div></section>
+    </div>
   </div>
 </main>
 
-<footer class="foot">הלקוחות והמפגשים נלקחים מתיקי הלקוחות והגאנט (קריאה בלבד כאן). שורות החיוב ותנאי התשלום נשמרים בנפרד בדפדפן הזה, עם ייצוא/ייבוא משלהם. סכומים אמיתיים — רק דרך ייבוא, לא בקוד.</footer>
+<footer class="foot">עלות כוללת ופרטי הלקוח נלקחים מתיקי הלקוחות (נערכים שם). שורות התשלום, מקור תקציב, מה נמכר ו"שוטף" נשמרים בנפרד בדפדפן הזה, עם ייצוא/ייבוא משלהם. אין כתיבה למאנדיי. סכומים אמיתיים — רק דרך ייבוא, לא בקוד.</footer>
 
-<noscript><p class="wrap">כדי להשתמש בעמוד הגבייה צריך לאפשר JavaScript בדפדפן.</p></noscript>
+<noscript><p class="wrap">כדי להשתמש בעמוד צריך לאפשר JavaScript בדפדפן.</p></noscript>
 <script src="./clients-data.js"></script>
 <script src="./collections-app.js"></script>
 </body>

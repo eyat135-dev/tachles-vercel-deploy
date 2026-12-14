@@ -70,6 +70,7 @@
     try {
       localStorage.setItem(KEY, JSON.stringify(list));
       storageOk = true;
+      window.dispatchEvent(new Event("tachles-clients-change")); // refreshes the overview below the list
     } catch (e) {
       storageOk = false;
     }
