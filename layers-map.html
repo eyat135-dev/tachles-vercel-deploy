@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>תכל'ס — מפת השכבות</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1d2433; --muted: #667085; --line: #e3e6ec;
+    --a: #2f6fdb; --a-soft: #eaf1fd; --b1: #12805c; --b1-soft: #e7f5ef; --b2: #c2410c; --b2-soft: #fdf0e8;
+    --ok: #12805c; --ok-soft: #e7f5ef; --warn: #b54708; --warn-soft: #fef3e2; --open: #6941c6; --open-soft: #f1ecfb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", "Arial Hebrew", Arial, sans-serif; background: var(--bg); color: var(--ink); font-size: 15px; line-height: 1.45; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  header h1 { font-size: 19px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .grow { flex: 1; }
+  .counts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; border: 1px solid transparent; white-space: nowrap; }
+  .chip.agreed { background: var(--ok-soft); color: var(--ok); }
+  .chip.refine { background: var(--warn-soft); color: var(--warn); }
+  .chip.open { background: var(--open-soft); color: var(--open); }
+  .chip.filter { cursor: pointer; border-color: var(--line); background: var(--card); color: var(--ink); }
+  .chip.filter.on { border-color: var(--ink); font-weight: 600; }
+  button, .btn { font: inherit; font-size: 13.5px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 5px 11px; cursor: pointer; }
+  button:hover, .btn:hover { background: #f0f2f5; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button.icon { padding: 3px 7px; font-size: 13px; color: var(--muted); }
+  button.danger:hover { color: #b42318; border-color: #f4c7c3; background: #fef3f2; }
+  .saved { font-size: 12.5px; color: var(--muted); min-width: 90px; }
+  main { padding: 18px 20px 60px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); align-items: start; }
+  .layer { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .layer-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+  .layer-head .row { display: flex; gap: 8px; align-items: center; }
+  .layer-tag { font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 6px; color: #fff; }
+  input.title, textarea, input.field, select { font: inherit; color: inherit; border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 3px 6px; width: 100%; }
+  input.title:hover, input.field:hover, textarea:hover { border-color: var(--line); }
+  input.title:focus, input.field:focus, textarea:focus, select:focus { outline: none; border-color: #98a2b3; background: #fff; }
+  input.layer-title { font-size: 18px; font-weight: 700; }
+  textarea.layer-sub { color: var(--muted); font-size: 13.5px; resize: vertical; min-height: 34px; }
+  .section { padding: 12px 14px 14px; border-top: 1px dashed var(--line); }
+  .section:first-of-type { border-top: 0; }
+  .section-head { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .order-badge { font-size: 11.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
+  input.section-title { font-weight: 700; font-size: 15.5px; }
+  .steps { display: grid; gap: 8px; }
+  .step { border: 1px solid var(--line); border-radius: 10px; background: #fcfcfd; }
+  .step.hidden { display: none; }
+  .step-top { display: flex; align-items: center; gap: 6px; padding: 7px 8px; cursor: pointer; }
+  .num { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; background: #eef0f3; color: var(--muted); }
+  .step-title { flex: 1; font-weight: 600; min-width: 0; }
+  .step-title small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .note-dot { color: var(--warn); font-size: 12px; }
+  .caret { color: var(--muted); font-size: 12px; transition: transform .15s; }
+  .step.open .caret { transform: rotate(180deg); }
+  .step-body { display: none; padding: 4px 10px 10px 10px; border-top: 1px solid var(--line); }
+  .step.open .step-body { display: grid; gap: 6px; }
+  .fld { display: grid; grid-template-columns: 92px 1fr; gap: 6px; align-items: start; }
+  .fld label { color: var(--muted); font-size: 12.5px; padding-top: 6px; }
+  .fld textarea { min-height: 56px; resize: vertical; border-color: var(--line); background: #fff; }
+  .fld input.field, .fld select { border-color: var(--line); background: #fff; }
+  .step-actions { display: flex; gap: 6px; justify-content: flex-start; flex-wrap: wrap; margin-top: 2px; }
+  .add-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .add-row button { color: var(--muted); border-style: dashed; }
+  .layer-foot { padding: 10px 14px 14px; }
+  .empty { color: var(--muted); font-size: 13px; padding: 4px 2px; }
+  .help { max-width: 1100px; margin: 0 20px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
+  .help b { color: var(--ink); }
+  @media print {
+    header button, header .counts, .add-row, .step-actions, .layer-foot, .help, .caret, header .saved, .section-head button { display: none !important; }
+    header { position: static; }
+    body { background: #fff; }
+    main { display: block; padding: 0; }
+    .layer { break-inside: auto; margin-bottom: 16px; }
+    .step { break-inside: avoid; }
+    .step-body { display: grid !important; }
+    .step.hidden { display: block !important; }
+    input, textarea, select { border: 0 !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>תכל'ס — מפת השכבות</h1>
+    <div class="sub"><a href="./index.html" style="color:inherit">→ חזרה לדף הבית</a> · שכבה א׳: הקמת עסקה חדשה · שכבה ב׳: ניהול שוטף 24/7 — נשמר בדפדפן בלבד</div>
+  </div>
+  <div class="counts" id="counts"></div>
+  <div class="grow"></div>
+  <span class="saved" id="saved"></span>
+  <button id="expandAll">פתח הכל</button>
+  <button id="collapseAll">סגור הכל</button>
+  <button id="exportBtn" class="primary">ייצוא לקובץ</button>
+  <label class="btn" for="importFile">ייבוא מקובץ</label>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+  <button id="printBtn">הדפסה</button>
+  <button id="resetBtn" class="danger">איפוס לברירת מחדל</button>
+</header>
+
+<p class="help">
+  <b>איך עובדים:</b> לחיצה על שלב פותחת אותו לעריכה. כל כותרת, שדה והערה ניתנים לשינוי.
+  השינויים נשמרים אוטומטית בדפדפן הזה. כדי לגבות או לשתף (למשל עם מנהל התפעול) — <b>ייצוא לקובץ</b>, ובצד השני <b>ייבוא מקובץ</b>.
+  סטטוס: <span class="chip agreed">מוסכם</span> <span class="chip refine">לדייק</span> <span class="chip open">שאלה פתוחה</span>
+</p>
+
+<main id="app"></main>
+
+<script>
+(() => {
+  const KEY = "tachles-layers-map-v1";
+  const STATUS = { agreed: "מוסכם", refine: "לדייק", open: "שאלה פתוחה" };
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const step = (title, sources, owner, desc = "", status = "refine") =>
+    ({ id: uid(), title, desc, sources, owner, status, notes: "" });
+
+  const DEFAULTS = () => ({
+    version: 1,
+    layers: [
+      {
+        id: uid(), tag: "א׳", color: "a",
+        title: "שכבה א׳ — הקמת עסקה חדשה",
+        subtitle: "מההזמנה הדיגיטלית ועד שהלקוח מוכן לפעילות: הצעת מחיר, מסלול, שיח מקדים, שידוך מנחים, יומנים וטרום-פעילות מול גפ\"ן.",
+        sections: [
+          {
+            id: uid(), order: "", title: "תהליך הקמה",
+            steps: [
+              step("הזמנה דיגיטלית", "טופס הזמנה → Monday", "מערכת / אילון", "הלקוח ממלא הזמנה דיגיטלית; נוצר פריט בבורד הלקוחות."),
+              step("הצעת מחיר אוטומטית", "Monday · תבנית ב-Drive", "מערכת / אילון", "הצעת מחיר נוצרת מתוך ההזמנה ומחירון קבוע."),
+              step("בחירת מסלול: קבוע מול משתנה", "Monday", "אילון", "קבוע = תוכנית תהליכית (סדרת מפגשים). משתנה = תיאום נקודתי (סדנה / יום שיא)."),
+              step("פתיחת לקוח ושיח מקדים", "Monday · Drive (תיקיית לקוח)", "אילון / מנהל תפעול", "פתיחת תיקיית לקוח, פרטי קשר, שיחת היכרות ותיאום ציפיות."),
+              step("שידוך מנחים וזמינות", "גאנט · Monday", "מנהל תפעול", "התאמת מנחה לפי אזור, תוכן וזמינות."),
+              step("סנכרון יומנים", "Google Calendar · גאנט", "מערכת", "זימונים למנחה וללקוח, מסונכרנים לגאנט (תאריך, שעות, כתובת, מספר מפגש)."),
+              step("טרום-פעילות מול גפ\"ן", "גפ\"ן · Monday", "אילון", "רישום/עדכון בגפ\"ן לפני תחילת הפעילות; בדיקת תקציב ואישורים."),
+            ],
+          },
+        ],
+      },
+      {
+        id: uid(), tag: "ב׳", color: "b",
+        title: "שכבה ב׳ — ניהול שוטף 24/7",
+        subtitle: "קודם כל השגרה המובנית בלי שינויים; רק אחריה ניהול השריפות, הבקרה, השינויים והאישורים.",
+        sections: [
+          {
+            id: uid(), order: "1 · קודם", title: "שגרה מובנית (בלי שינויים)",
+            steps: [
+              step("התראות", "גאנט · Trello · יומן", "מערכת → מנהל תפעול", "התראות על הדרכות קרובות, משימות באיחור ודדליינים."),
+              step("מעבר מקדים על הדרכות", "גאנט · Trello (תוכן) · Drive", "מנהל תפעול / מנחה", "בדיקה לפני כל הדרכה: מנחה משובץ, תוכן מוכן, זימון, כתובת."),
+              step("משוב סוף יום של מנחה", "טופס מנחה → מערכת", "מנחה", "שלושה חלקים: חוויה כללית · הערה כללית · הערות על התוכן."),
+              step("תזכורות ודיווח גפ\"ן", "גפ\"ן · גאנט", "אילון / מנהל תפעול", "דיווח שוטף לגפ\"ן ותזכורת לפני הדדליין."),
+              step("תזכורות חודשיות", "מערכת", "מערכת", "כניסת גפ\"ן חודש קדימה, סיכום מנחים חודשי, דוחות."),
+              step("ריכוז חשבוניות חודשי ו\"שוטף +\"", "לשונית גבייה · Monday · Sumit (קריאה בלבד)", "אילון", "ריכוז חודשי של מה לחייב, ותנאי \"שוטף +X\" ברמת לקוח."),
+            ],
+          },
+          {
+            id: uid(), order: "2 · אחרי", title: "שריפות, בקרה, שינויים ואישורים",
+            steps: [
+              step("שער אישור שינויים בגאנט", "גאנט", "אילון + מנהל תפעול", "כל שינוי בגאנט ממתין לאישור של שניכם לפני שהוא נכנס."),
+              step("איתור חורים בגאנט", "גאנט", "מערכת → מנהל תפעול", "מפגשים בלי מנחה, בלי סילבוס, תאריכים ריקים, פערי סכומים."),
+              step("מרכז טעויות ועדכונים בגפ\"ן", "גפ\"ן · גאנט", "אילון", "ריכוז כל הטעויות/העדכונים שצריך לתקן בגפ\"ן, עם סטטוס טיפול."),
+              step("עבודה מול Trello (תיוגים ועריכה)", "Trello (3 הלוחות)", "מנהל תפעול", "תיוג ועריכת כרטיסים — בהתאם להרשאות שתאשר."),
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  let state = load();
+  let filter = "all";
+  const openSteps = new Set();
+
+  function load() {
+    try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.layers)) return s; } catch {}
+    return DEFAULTS();
+  }
+  let saveTimer;
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); flash("נשמר ✓"); }
+    catch { flash("לא נשמר — השתמשו בייצוא"); }
+  }
+  function saveSoon() { clearTimeout(saveTimer); flash("שומר…"); saveTimer = setTimeout(save, 400); }
+  function flash(t) { document.getElementById("saved").textContent = t; }
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const colors = { a: ["var(--a)", "var(--a-soft)"], b: ["var(--b1)", "var(--b1-soft)"] };
+  const sectionColor = (layer, i) => layer.color === "b" && i > 0 ? ["var(--b2)", "var(--b2-soft)"] : (colors[layer.color] || colors.a);
+
+  function find(stepId) {
+    for (const l of state.layers) for (const s of l.sections) {
+      const i = s.steps.findIndex((x) => x.id === stepId);
+      if (i >= 0) return { layer: l, section: s, index: i, step: s.steps[i] };
+    }
+  }
+
+  function render() {
+    const app = document.getElementById("app");
+    let n = 0;
+    app.innerHTML = state.layers.map((l, li) => {
+      const [c, soft] = colors[l.color] || colors.a;
+      return `
+      <section class="layer" data-layer="${l.id}">
+        <div class="layer-head" style="background:${soft}">
+          <div class="row">
+            <span class="layer-tag" style="background:${c}">${esc(l.tag || "")}</span>
+            <input class="title layer-title" data-bind="layer.title" value="${esc(l.title)}">
+          </div>
+          <textarea class="layer-sub" rows="2" data-bind="layer.subtitle">${esc(l.subtitle)}</textarea>
+        </div>
+        ${l.sections.map((s, si) => {
+          const [sc, ssoft] = sectionColor(l, si);
+          return `
+          <div class="section" data-section="${s.id}">
+            <div class="section-head">
+              ${s.order ? `<span class="order-badge" style="background:${ssoft};color:${sc}">${esc(s.order)}</span>` : ""}
+              <input class="title section-title" data-bind="section.title" value="${esc(s.title)}">
+              <button class="icon" data-act="sec-up" title="הזזה למעלה">▲</button>
+              <button class="icon" data-act="sec-down" title="הזזה למטה">▼</button>
+              <button class="icon danger" data-act="sec-del" title="מחיקת קבוצה">✕</button>
+            </div>
+            <div class="steps">
+              ${s.steps.length ? s.steps.map((st) => { n++; return stepHtml(st, n, sc, ssoft); }).join("") : `<div class="empty">אין שלבים עדיין.</div>`}
+            </div>
+            <div class="add-row"><button data-act="step-add">+ שלב חדש</button></div>
+          </div>`;
+        }).join("")}
+        <div class="layer-foot add-row"><button data-act="sec-add">+ קבוצת שלבים חדשה</button></div>
+      </section>`;
+    }).join("");
+    renderCounts();
+  }
+
+  function stepHtml(st, n, c, soft) {
+    const open = openSteps.has(st.id) ? " open" : "";
+    const hidden = filter !== "all" && st.status !== filter ? " hidden" : "";
+    return `
+    <div class="step${open}${hidden}" data-step="${st.id}">
+      <div class="step-top" data-act="toggle">
+        <span class="num" style="background:${soft};color:${c}">${n}</span>
+        <div class="step-title">${esc(st.title) || "(ללא שם)"}<small>${esc([st.owner, st.sources].filter(Boolean).join(" · "))}</small></div>
+        ${st.notes.trim() ? `<span class="note-dot" title="יש הערות">✎</span>` : ""}
+        <span class="chip ${st.status}">${STATUS[st.status] || st.status}</span>
+        <span class="caret">▼</span>
+      </div>
+      <div class="step-body">
+        <div class="fld"><label>שם השלב</label><input class="field" data-bind="step.title" value="${esc(st.title)}"></div>
+        <div class="fld"><label>מה קורה</label><textarea data-bind="step.desc">${esc(st.desc)}</textarea></div>
+        <div class="fld"><label>מקורות</label><input class="field" data-bind="step.sources" value="${esc(st.sources)}" placeholder="Monday · Drive · גאנט · Trello · גפ&quot;ן"></div>
+        <div class="fld"><label>אחראי</label><input class="field" data-bind="step.owner" value="${esc(st.owner)}"></div>
+        <div class="fld"><label>סטטוס</label>
+          <select data-bind="step.status">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${k === st.status ? " selected" : ""}>${v}</option>`).join("")}</select>
+        </div>
+        <div class="fld"><label>הערות ודיוקים</label><textarea data-bind="step.notes" placeholder="מה לשנות, מה חסר, שאלות פתוחות…">${esc(st.notes)}</textarea></div>
+        <div class="step-actions">
+          <button class="icon" data-act="step-up">▲ למעלה</button>
+          <button class="icon" data-act="step-down">▼ למטה</button>
+          <button class="icon" data-act="step-dup">שכפול</button>
+          <button class="icon danger" data-act="step-del">מחיקה</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function renderCounts() {
+    const all = state.layers.flatMap((l) => l.sections.flatMap((s) => s.steps));
+    const by = (k) => all.filter((x) => x.status === k).length;
+    const notes = all.filter((x) => x.notes.trim()).length;
+    document.getElementById("counts").innerHTML =
+      `<span class="chip filter${filter === "all" ? " on" : ""}" data-filter="all">הכל ${all.length}</span>` +
+      Object.entries(STATUS).map(([k, v]) => `<span class="chip filter ${k}${filter === k ? " on" : ""}" data-filter="${k}">${v} ${by(k)}</span>`).join("") +
+      `<span class="chip" style="background:#f2f4f7;color:var(--muted)">✎ עם הערות ${notes}</span>`;
+  }
+
+  // ---- editing (no re-render while typing, so focus is kept) ----
+  document.addEventListener("input", (e) => {
+    const el = e.target, bind = el.dataset.bind;
+    if (!bind) return;
+    const [kind, field] = bind.split(".");
+    if (kind === "layer") state.layers.find((l) => l.id === el.closest("[data-layer]").dataset.layer)[field] = el.value;
+    if (kind === "section") findSection(el.closest("[data-section]").dataset.section)[field] = el.value;
+    if (kind === "step") {
+      const f = find(el.closest("[data-step]").dataset.step);
+      f.step[field] = el.value;
+      if (field === "status") { render(); }
+      else refreshStepHeader(f.step);
+    }
+    renderCounts();
+    saveSoon();
+  });
+
+  function refreshStepHeader(st) {
+    const box = document.querySelector(`[data-step="${st.id}"] .step-title`);
+    if (box) box.innerHTML = `${esc(st.title) || "(ללא שם)"}<small>${esc([st.owner, st.sources].filter(Boolean).join(" · "))}</small>`;
+  }
+  function findSection(id) { for (const l of state.layers) { const s = l.sections.find((x) => x.id === id); if (s) return s; } }
+  function move(arr, i, d) { const j = i + d; if (j < 0 || j >= arr.length) return; [arr[i], arr[j]] = [arr[j], arr[i]]; }
+
+  document.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-filter]");
+    if (f) { filter = f.dataset.filter; render(); return; }
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const stepEl = btn.closest("[data-step]"), secEl = btn.closest("[data-section]"), layerEl = btn.closest("[data-layer]");
+    const layer = layerEl && state.layers.find((l) => l.id === layerEl.dataset.layer);
+    const sec = secEl && findSection(secEl.dataset.section);
+
+    if (act === "toggle") {
+      if (e.target.closest("input,textarea,select")) return;
+      const id = stepEl.dataset.step;
+      openSteps.has(id) ? openSteps.delete(id) : openSteps.add(id);
+      stepEl.classList.toggle("open");
+      return;
+    }
+    if (act === "step-add") { const s = step("שלב חדש", "", "", "", "open"); sec.steps.push(s); openSteps.add(s.id); }
+    if (stepEl && act.startsWith("step-")) {
+      const fnd = find(stepEl.dataset.step);
+      if (act === "step-up") move(fnd.section.steps, fnd.index, -1);
+      if (act === "step-down") move(fnd.section.steps, fnd.index, 1);
+      if (act === "step-dup") { const c = { ...fnd.step, id: uid(), title: fnd.step.title + " (עותק)" }; fnd.section.steps.splice(fnd.index + 1, 0, c); openSteps.add(c.id); }
+      if (act === "step-del") { if (!confirm(`למחוק את השלב "${fnd.step.title}"?`)) return; fnd.section.steps.splice(fnd.index, 1); }
+    }
+    if (act === "sec-add") layer.sections.push({ id: uid(), order: "", title: "קבוצה חדשה", steps: [] });
+    if (sec && act.startsWith("sec-") && act !== "sec-add") {
+      const i = layer.sections.indexOf(sec);
+      if (act === "sec-up") move(layer.sections, i, -1);
+      if (act === "sec-down") move(layer.sections, i, 1);
+      if (act === "sec-del") { if (!confirm(`למחוק את הקבוצה "${sec.title}" וכל ${sec.steps.length} השלבים שבה?`)) return; layer.sections.splice(i, 1); }
+    }
+    render(); save();
+  });
+
+  // ---- toolbar ----
+  document.getElementById("expandAll").onclick = () => { state.layers.forEach((l) => l.sections.forEach((s) => s.steps.forEach((x) => openSteps.add(x.id)))); render(); };
+  document.getElementById("collapseAll").onclick = () => { openSteps.clear(); render(); };
+  document.getElementById("printBtn").onclick = () => window.print();
+  document.getElementById("resetBtn").onclick = () => {
+    if (!confirm("לחזור לגרסת ברירת המחדל? כל השינויים וההערות בדפדפן הזה יימחקו (מומלץ לייצא קודם).")) return;
+    state = DEFAULTS(); openSteps.clear(); render(); save();
+  };
+  document.getElementById("exportBtn").onclick = () => {
+    const d = new Date(), pad = (x) => String(x).padStart(2, "0");
+    const name = `tachles-layers-map_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    flash("יוצא ✓");
+  };
+  document.getElementById("importFile").onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = "";
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || !Array.isArray(data.layers)) throw new Error("bad");
+      if (!confirm(`לטעון את "${file.name}"? המצב הנוכחי בדפדפן יוחלף.`)) return;
+      state = data; openSteps.clear(); render(); save();
+    } catch { alert("הקובץ לא תקין — צריך קובץ שיוצא מהמפה הזו."); }
+  };
+
+  render();
+  try { flash(localStorage.getItem(KEY) ? "נטען מהדפדפן" : "ברירת מחדל"); }
+  catch { flash("שמירה אוטומטית לא זמינה — השתמשו בייצוא"); }
+})();
+</script>
+</body>
+</html>
