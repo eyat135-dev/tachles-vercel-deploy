@@ -234,3 +234,28 @@ a.tw-label:hover { text-decoration: underline; }
 .op-inbox { list-style: none; margin: 0; padding: 0; }
 .op-inbox li { display: flex; align-items: flex-start; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--slate-soft); font-size: 14px; }
 .op-inbox li:first-child { border-top: 0; }
+
+/* collections */
+.cl-n { text-align: left; }
+.cl-lines { min-width: 560px; }
+.cl-lines td { padding: 4px 6px; vertical-align: middle; }
+.cl-lines .field { padding: 4px 6px; font-size: 13px; }
+.cl-amt { width: 90px; }
+.cl-inv { width: 90px; }
+.cl-terms { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; margin-bottom: 8px; }
+.cl-terms .field { width: 80px; padding: 4px 6px; }
+.cl-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cl-bars li { display: grid; grid-template-columns: 64px minmax(0, 1fr) 90px; align-items: center; gap: 8px; font-size: 13px; }
+.cl-bt { background: var(--slate-soft); border-radius: 6px; height: 14px; overflow: hidden; }
+.cl-bf { display: block; height: 100%; background: #10b981; border-radius: 6px; }
+.cl-bf-late { background: #ef4444; }
+.cl-bv { text-align: left; }
+
+/* schools */
+.sc-stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.sc-bar { height: 6px; background: var(--slate-soft); border-radius: 99px; overflow: hidden; margin: 6px 0 4px; }
+.sc-bar span { display: block; height: 100%; border-radius: 99px; }
+.sc-grid { display: grid; gap: 14px; margin-top: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .sc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sc-panel { padding: 14px 16px; }
+.sc-panel h3 { margin: 0 0 10px; font-size: 16px; }

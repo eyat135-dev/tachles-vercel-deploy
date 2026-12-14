@@ -10,17 +10,23 @@
 |---|---|
 | `index.html` | דף הבית — קישורים לכל המודולים |
 | `dashboard.html` | שבועיים קדימה — הדרכות, משימות, פגישות ודדליינים |
+| `schools.html` | בתי ספר — תמונת מצב, התראות, לקוחות פעילים ולידים (ניהול/תפעול) |
 | `clients.html` | אזור הלקוחות ותיק הלקוח |
 | `gantt.html` | גאנט — כל המפגשים לפי חודש ושבוע |
 | `ops.html` | תפעול — התראות, לופים חוזרים, משובים ובקשות מהמנחים |
+| `collections.html` | גבייה — שורות חיוב, שוטף + X, צינור גבייה והתאמות (ניהול/תפעול) |
+| `settings.html` | הגדרות — שוטף + X, לופים, סילבוסים, פרופילים, גיבוי מלא (ניהול) |
 | `layers-map.html` | מפת השכבות (שכבה א׳ ושכבה ב׳), קובץ עצמאי |
-| `styles.css` | עיצוב משותף ל־`index.html`, `dashboard.html`, `clients.html`, `gantt.html`, `ops.html` |
+| `styles.css` | עיצוב משותף ל־`index.html`, `dashboard.html`, `clients.html`, `gantt.html`, `ops.html`, `collections.html`, `settings.html`, `schools.html` |
 | `gate.js` | מסך כניסה (נוחות בלבד) — נטען בכל העמודים |
 | `clients-data.js` | נתוני הדמה (בתי ספר ואנשים מומצאים) |
 | `clients-app.js` | הלוגיקה של אזור הלקוחות |
 | `gantt-app.js` | הלוגיקה של הגאנט |
 | `dashboard-app.js` | הלוגיקה של שבועיים קדימה |
 | `ops-app.js` | הלוגיקה של התפעול |
+| `collections-app.js` | הלוגיקה של הגבייה |
+| `settings-app.js` | הלוגיקה של ההגדרות |
+| `schools-app.js` | הלוגיקה של בתי הספר |
 
 ## פריסה ב־Vercel
 
@@ -47,6 +53,9 @@ Framework Preset: **Other** · Build Command: ריק · Output Directory: ריק
 | `tachles-layers-map-v1` | מפת השכבות |
 | `tachles-tasks-static-v1` | משימות ופגישות (שבועיים קדימה) |
 | `tachles-ops-static-v1` | תפעול: לופים, סימונים, משובים ובקשות |
+| `tachles-collections-static-v1` | גבייה: שורות חיוב ותנאי "שוטף" לכל לקוח |
+| `tachles-settings-static-v1` | הגדרות: סילבוסים ומערכי שיעור |
+| `tachles-schools-static-v1` | בתי ספר: לידים ויעד שנתי |
 | `tachles-gate-v1` | מצב הכניסה (פרופיל, שם, שעת כניסה) |
 
 ## אבטחה ופרטיות

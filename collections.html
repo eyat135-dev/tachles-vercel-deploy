@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תכל'ס — גבייה</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="./styles.css">
+<script src="./gate.js"></script>
+</head>
+<body>
+<div class="topbar"><div class="in">
+  <a class="brand" href="./index.html"><span class="dot"></span>תכל'ס</a>
+  <nav class="nav">
+    <a href="./index.html">דף הבית</a>
+    <a href="./dashboard.html">שבועיים קדימה</a>
+    <a href="./schools.html">בתי ספר</a>
+    <a href="./clients.html">לקוחות</a>
+    <a href="./gantt.html">גאנט</a>
+    <a href="./ops.html">תפעול</a>
+    <a href="./collections.html" class="on">גבייה</a>
+    <a href="./settings.html">הגדרות</a>
+    <a href="./layers-map.html">מפת השכבות</a>
+  </nav>
+  <div class="grow"></div>
+</div></div>
+
+<main class="wrap">
+  <div id="restricted" class="card empty" hidden>
+    <p style="margin:0 0 6px;font-weight:600">עמוד הגבייה מיועד לפרופיל ניהול או תפעול.</p>
+    <p class="small" style="margin:0">אפשר לנעול ולהיכנס מחדש עם פרופיל אחר. (זו הפרדה לנוחות בלבד, לא אבטחה.)</p>
+  </div>
+
+  <div id="content">
+    <div class="head">
+      <div>
+        <h1>גבייה</h1>
+        <div class="small muted">שורת חיוב לכל לקוח בכל חודש · צפי תשלום לפי "שוטף + X" ברמת לקוח</div>
+      </div>
+      <span id="saveErr" class="chip" style="background:var(--red-soft);color:var(--red)" hidden>השמירה בדפדפן נכשלה — ייצאו גיבוי</span>
+      <div class="actions">
+        <button id="fromGantt" class="primary">יצירת שורות מהגאנט</button>
+        <button id="exportCol">ייצוא גבייה</button>
+        <label class="btn" for="importCol">ייבוא גבייה</label>
+        <input type="file" id="importCol" accept=".json,application/json" hidden>
+        <button id="resetCol" class="muted">איפוס לדמה</button>
+      </div>
+    </div>
+
+    <div id="stats" class="tw-stats"></div>
+    <div id="failures" style="margin-top:12px"></div>
+    <div id="folds" class="stack" style="margin-top:14px"></div>
+  </div>
+</main>
+
+<footer class="foot">הלקוחות והמפגשים נלקחים מתיקי הלקוחות והגאנט (קריאה בלבד כאן). שורות החיוב ותנאי התשלום נשמרים בנפרד בדפדפן הזה, עם ייצוא/ייבוא משלהם. סכומים אמיתיים — רק דרך ייבוא, לא בקוד.</footer>
+
+<noscript><p class="wrap">כדי להשתמש בעמוד הגבייה צריך לאפשר JavaScript בדפדפן.</p></noscript>
+<script src="./clients-data.js"></script>
+<script src="./collections-app.js"></script>
+</body>
+</html>
