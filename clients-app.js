@@ -485,6 +485,14 @@
     if (e.key === "Escape" && (ui.openId || ui.draft)) closeDrawer();
   });
 
+  // another tab (e.g. gantt.html) changed the data → reload it here
+  window.addEventListener("storage", (e) => {
+    if (e.key === KEY) {
+      clients = load();
+      render();
+    }
+  });
+
   // ---------------------------------------------------------------- start
   clients = load();
   render();

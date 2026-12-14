@@ -155,3 +155,19 @@ footer.foot { max-width: 1200px; margin: 0 auto; padding: 8px 20px 28px; color: 
   .filters input[type=search] { min-width: 0; width: 100%; flex-basis: 100%; }
   .kv .k { width: 84px; }
 }
+
+/* gantt */
+.g-month { margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.g-month strong { font-size: 18px; min-width: 130px; text-align: center; }
+.g-month button:not(.linkbtn) { padding: 4px 12px; }
+.g-scroll { overflow-x: auto; }
+.g-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 860px; }
+.g-table th { text-align: right; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); background: #f8fafc; position: sticky; top: 0; }
+.g-table td { padding: 7px 10px; border-top: 1px solid var(--slate-soft); vertical-align: middle; max-width: 260px; }
+.g-table tr[data-row] { cursor: pointer; }
+.g-table tr[data-row]:hover td { background: #f8fafc; }
+.g-table tr.g-week td { background: var(--slate-soft); color: var(--slate); font-size: 12px; font-weight: 600; padding: 5px 10px; cursor: default; }
+.g-table tr.g-today td { background: #ecfdf5; }
+.g-client { font-weight: 600; }
+.nowrap { white-space: nowrap; }
+.g-mini { padding: 2px 8px; font-size: 12px; }

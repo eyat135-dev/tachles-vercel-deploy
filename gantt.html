@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תכל'ס — גאנט</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="./styles.css">
+<script src="./gate.js"></script>
+</head>
+<body>
+<div class="topbar"><div class="in">
+  <a class="brand" href="./index.html"><span class="dot"></span>תכל'ס</a>
+  <nav class="nav">
+    <a href="./index.html">דף הבית</a>
+    <a href="./clients.html">לקוחות</a>
+    <a href="./gantt.html" class="on">גאנט</a>
+    <a href="./layers-map.html">מפת השכבות</a>
+  </nav>
+  <div class="grow"></div>
+</div></div>
+
+<main class="wrap">
+  <div class="head">
+    <h1>גאנט</h1>
+    <span class="chip c-slate">כל המפגשים של כל הלקוחות</span>
+    <span id="saveErr" class="chip" style="background:var(--red-soft);color:var(--red)" hidden>השמירה בדפדפן נכשלה — ייצאו גיבוי</span>
+    <div class="actions">
+      <button id="addBtn" class="primary">+ מפגש</button>
+      <button id="csvBtn">ייצוא לאקסל (CSV)</button>
+      <button id="exportBtn">ייצוא גיבוי</button>
+      <label class="btn" for="importFile">ייבוא גיבוי</label>
+      <input type="file" id="importFile" accept=".json,application/json" hidden>
+      <button id="resetBtn" class="muted">איפוס לדמה</button>
+    </div>
+  </div>
+
+  <div class="g-month">
+    <button id="nextM" aria-label="החודש הבא">→</button>
+    <strong id="monthLabel" class="num"></strong>
+    <button id="prevM" aria-label="החודש הקודם">←</button>
+    <button id="thisM" class="linkbtn">החודש</button>
+  </div>
+
+  <div id="alerts" style="margin-top:12px"></div>
+  <div id="summary" class="summary"></div>
+
+  <div class="card filters">
+    <input id="q" type="search" placeholder="חיפוש: לקוח, נושא, מנחה…" aria-label="חיפוש">
+    <label>מנחה <select id="fIns"></select></label>
+    <label>סטטוס <select id="fSt">
+      <option value="all">הכל</option><option value="planned">מתוכנן</option><option value="done">בוצע</option><option value="cancelled">בוטל</option>
+    </select></label>
+    <button id="clearF" class="linkbtn">ניקוי</button>
+    <span id="shownCount" class="small muted num"></span>
+  </div>
+
+  <div id="table" style="margin-top:14px"></div>
+</main>
+
+<footer class="foot">הגאנט עובד על אותם נתונים כמו אזור הלקוחות: שינוי מפגש כאן מופיע גם בתיק הלקוח. הכל נשמר רק בדפדפן הזה. לחיצה על שורה פותחת עריכה.</footer>
+
+<div id="drawerHost"></div>
+
+<noscript><p class="wrap">כדי להשתמש בגאנט צריך לאפשר JavaScript בדפדפן.</p></noscript>
+<script src="./clients-data.js"></script>
+<script src="./gantt-app.js"></script>
+</body>
+</html>
