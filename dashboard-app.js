@@ -118,7 +118,7 @@
             if (!c.instructors || !c.instructors.length) reasons.push("אין מנחה משובץ");
             if (!s.topic) reasons.push("אין נושא / תוכן למפגש");
             if (!s.time) reasons.push("אין שעות");
-            if (c.activity === "paused") reasons.push("הלקוח בהקפאה");
+            if (c.activity === "paused") reasons.push("פעילות הלקוח נעצרה");
             return {
               key: c.id + "|" + s.id,
               date: s.date,

@@ -11,15 +11,13 @@
   const ACTIVITY = {
     "not-started": { label: "טרם התחיל", chip: "c-slate", dot: "d-slate" },
     active: { label: "פעיל", chip: "c-green", dot: "d-green" },
-    paused: { label: "בהקפאה", chip: "c-amber", dot: "d-amber" },
     ended: { label: "הסתיים", chip: "c-sky", dot: "d-sky" },
+    // stored key stays "paused" so old backups keep working; shown as "נעצרה" (activity that was stopped)
+    paused: { label: "נעצרה", chip: "c-amber", dot: "d-amber" },
   };
-  const PAYMENT = {
-    "not-invoiced": { label: "טרם הוצאה חשבונית", chip: "c-slate" },
-    awaiting: { label: "ממתין לתשלום", chip: "c-amber" },
-    partial: { label: "שולם חלקית", chip: "c-orange" },
-    paid: { label: "שולם במלואו", chip: "c-green" },
-  };
+  // Payment status is NOT shown on this screen — it belongs to "ניהול פיננסי" (collections.html).
+  // The stored fields (payment, paidAmount) are kept untouched in the client record.
+  const SET_KEY = "tachles-settings-static-v1"; // syllabi list (Settings), read-only here
   const SESSION = {
     planned: { label: "מתוכנן", cls: "s-planned" },
     done: { label: "בוצע", cls: "s-done" },
@@ -47,6 +45,21 @@
     };
   }
   const $ = (sel, root) => (root || document).querySelector(sel);
+  function syllabi() {
+    try {
+      const d = JSON.parse(localStorage.getItem(SET_KEY) || "null");
+      return d && Array.isArray(d.syllabi) ? d.syllabi : [];
+    } catch (e) {
+      return [];
+    }
+  }
+  /** Chosen syllabus, or the first one whose keywords appear in the program / audience ("auto"). */
+  function syllabusFor(c) {
+    const list = syllabi();
+    if (c.syllabusId) return { s: list.find((x) => x.id === c.syllabusId), auto: false };
+    const text = `${c.program || ""} ${c.audience || ""}`;
+    return { s: list.find((x) => (x.match || []).some((w) => w && text.includes(w))), auto: true };
+  }
 
   // ---------------------------------------------------------------- storage
   let clients = [];
@@ -81,7 +94,7 @@
   };
 
   // ---------------------------------------------------------------- UI state
-  const ui = { q: "", act: "all", pay: "all", openId: null, draft: null };
+  const ui = { q: "", act: "all", openId: null, draft: null };
 
   // ---------------------------------------------------------------- list
   function progress(done, total) {
@@ -94,7 +107,6 @@
     const term = ui.q.trim().toLowerCase();
     return clients
       .filter((c) => ui.act === "all" || c.activity === ui.act)
-      .filter((c) => ui.pay === "all" || c.payment === ui.pay)
       .filter(
         (c) =>
           !term ||
@@ -121,13 +133,7 @@
     // filters
     $("#fAct").innerHTML = `<option value="all">הכל</option>` + Object.keys(ACTIVITY).map((k) => `<option value="${k}">${ACTIVITY[k].label}</option>`).join("");
     $("#fAct").value = ui.act;
-    $("#fPay").innerHTML =
-      `<option value="all">הכל</option>` +
-      Object.keys(PAYMENT)
-        .map((k) => `<option value="${k}">${PAYMENT[k].label} (${clients.filter((c) => c.payment === k).length})</option>`)
-        .join("");
-    $("#fPay").value = ui.pay;
-    $("#clearF").hidden = !(ui.q || ui.act !== "all" || ui.pay !== "all");
+    $("#clearF").hidden = !(ui.q || ui.act !== "all");
     $("#shownCount").textContent = `${shown.length} מתוך ${clients.length}`;
     $("#saveErr").hidden = storageOk;
 
@@ -137,7 +143,6 @@
           .map((c) => {
             const { next } = nextAndLast(c, today);
             const a = ACTIVITY[c.activity] || ACTIVITY["not-started"];
-            const p = PAYMENT[c.payment] || PAYMENT["not-invoiced"];
             return `<button class="ccard" data-open="${esc(c.id)}">
               <div class="top"><div class="flex1"><p class="name ellipsis">${esc(c.name || "(ללא שם)")}</p>
                 <p class="meta ellipsis">${esc([c.city, c.audience].filter(Boolean).join(" · "))}</p></div>
@@ -146,7 +151,7 @@
               ${progress(doneCount(c), c.totalSessions)}
               <div class="row"><span>👤 ${esc(c.instructors.length ? c.instructors.join(", ") : "לא שובץ מנחה")}</span>
                 <span>📅 ${next ? "הבא: " + dmy(next.date) : "אין מפגש קרוב"}</span></div>
-              <div class="row"><span class="chip ${p.chip}">${p.label}</span>${c.paymentTerms ? `<span>${esc(c.paymentTerms)}</span>` : ""}</div>
+              ${c.activity === "paused" ? `<div class="row cl-reason"><span>⏸ סיבה: ${c.pauseReason ? esc(c.pauseReason) : '<b style="color:var(--amber)">לא צוינה</b>'}</span></div>` : ""}
             </button>`;
           })
           .join("")
@@ -177,19 +182,39 @@
         </div>
       </header>
       <div class="stack" style="margin-top:14px">
-        <div class="grid2">
-          <section class="panel"><h4>סטטוס פעילות</h4>${picker(ACTIVITY, c.activity, "set-activity")}</section>
-          <section class="panel"><h4>סטטוס תשלומים</h4>${picker(PAYMENT, c.payment, "set-payment")}
-            <p class="small muted" style="margin:8px 0 0">${c.paymentTerms ? "תנאים: " + esc(c.paymentTerms) : "לא הוגדרו תנאי תשלום"}${
-              c.totalAmount != null ? ` · שולם ${ils(c.paidAmount || 0)} מתוך ${ils(c.totalAmount)}` : ""
-            }</p></section>
-        </div>
+        <section class="panel"><h4>סטטוס פעילות</h4>${picker(ACTIVITY, c.activity, "set-activity")}
+          ${
+            c.activity === "paused"
+              ? `<label class="f" style="margin-top:10px"><span>למה הפעילות נעצרה? ${c.pauseReason ? "" : '<b style="color:var(--amber)">· חסרה סיבה</b>'}</span>
+                 <input class="field" data-pause-reason maxlength="200" placeholder="למשל: בית הספר ביקש לעצור עד אחרי החגים" value="${esc(c.pauseReason || "")}"></label>`
+              : ""
+          }
+          <p class="small muted" style="margin:8px 0 0">"נעצרה" = פעילות שהתחילה ונעצרה באמצע (הקפאה). סטטוס תשלום נמצא ב<a href="./collections.html">ניהול פיננסי</a>.</p></section>
         <section class="panel"><h4>ההזמנה</h4>
           ${kv("מה הזמינו", esc(c.program))}
           ${kv("למי", esc(c.audience))}
           ${kv("מפגשים", progress(doneCount(c), c.totalSessions))}
           ${kv("מנחים", c.instructors.length ? c.instructors.map((n) => `<span class="chip c-slate" style="margin-inline-end:4px">${esc(n)}</span>`).join("") : "לא שובץ מנחה")}
         </section>
+        <section class="panel"><h4>פרטים תפעוליים (מוצגים גם באזור המנחה)</h4>
+          ${kv("כתובת", esc(c.address))}
+          ${kv("שעות הדרכה", esc(c.schedule) || esc([...new Set(c.sessions.map((s) => s.time).filter(Boolean))].join(", ")))}
+          ${kv("חלוקת כיתות", esc(c.classes))}
+          ${kv("ציוד / הערות תפעול", esc(c.equipment))}
+          ${kv("סילבוס", syllabusHtml(c))}
+          ${kv(
+            "תעריף ומרחק למנחה",
+            c.instructors.length
+              ? c.instructors
+                  .map((n) => {
+                    const t = (c.instructorTerms || {})[n] || {};
+                    return `<div>${esc(n)}: ${t.rate ? ils(t.rate) + " למפגש" : '<span class="muted">אין תעריף</span>'} · ${t.km ? esc(t.km) + " ק״מ" : '<span class="muted">אין מרחק</span>'}</div>`;
+                  })
+                  .join("")
+              : "",
+          )}
+        </section>
+        <section class="panel"><h4>משימות והתראות של הלקוח</h4>${window.TachlesClientItems ? itemsHtml(window.TachlesClientItems(c)) : '<p class="small muted" style="margin:0">—</p>'}</section>
         <section class="panel"><h4>תאריכים</h4>
           ${kv("התחלה – סיום", `${dmy(c.startDate)} – ${dmy(c.endDate)}`)}
           ${kv("המפגש הבא", next ? `${dmy(next.date)} ${next.time ? `<bdi dir="ltr">${esc(next.time)}</bdi>` : ""} · ${esc(next.topic)}` : "אין מפגש מתוכנן")}
@@ -212,6 +237,23 @@
         ${c.notes ? `<section class="panel"><h4>הערות</h4><p style="margin:0;white-space:pre-wrap;font-size:14px">${esc(c.notes)}</p></section>` : ""}
         <p class="small muted">עודכן לאחרונה ${esc(new Date(c.updatedAt).toLocaleString("he-IL"))}</p>
       </div>`;
+  }
+
+  function syllabusHtml(c) {
+    const { s, auto } = syllabusFor(c);
+    if (!s) return '<span class="muted">לא שויך סילבוס</span> · <a href="./settings.html">הגדרות ← סילבוסים</a>';
+    const url = safeUrl(s.url);
+    return `${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(s.label)} ↗</a>` : esc(s.label)}${auto ? ' <span class="chip c-slate">התאמה אוטומטית</span>' : ""}`;
+  }
+  function itemsHtml(items) {
+    if (!items.length) return '<p class="small muted" style="margin:0">אין משימות או התראות פתוחות ✓</p>';
+    return `<ul class="cv-items">${items
+      .map(
+        (it) => `<li><span class="op-sev" style="background:${it.color}"></span><div class="flex1"><div>${esc(it.title)}</div>
+          <div class="small muted">${esc([it.kind, it.date ? it.dateLabel : "", it.owner].filter(Boolean).join(" · "))}</div></div>
+          <span class="cv-trello" title="מוכן לחיבור עתידי לטרלו — עדיין לא מחובר">${esc(it.trelloList)}</span></li>`,
+      )
+      .join("")}</ul>`;
   }
 
   // ---------------------------------------------------------------- client file (edit / new)
@@ -250,14 +292,41 @@
           ${fld("תאריך סיום", input("endDate", c.endDate, 'type="date"'))}
           ${fld("קישור לסילבוס / תיקייה בדרייב", input("driveFolderUrl", c.driveFolderUrl, 'dir="ltr" placeholder="https://drive.google.com/…"'), '<span id="urlHint"></span>')}
         </div></section>
-        <section class="panel"><h4>סטטוסים</h4><div class="grid2">
-          ${fld("סטטוס פעילות", `<select class="field" name="activity">${options(ACTIVITY, c.activity)}</select>`)}
-          ${fld("סטטוס תשלומים", `<select class="field" name="payment">${options(PAYMENT, c.payment)}</select>`)}
+        <section class="panel"><h4>סטטוס פעילות</h4><div class="grid2">
+          ${fld("סטטוס פעילות", `<select class="field" name="activity">${options(ACTIVITY, c.activity)}</select>`, '"נעצרה" = פעילות שנעצרה באמצע')}
+          ${fld("סיבת העצירה (אם נעצרה)", input("pauseReason", c.pauseReason, 'maxlength="200"'))}
+        </div></section>
+        <section class="panel"><h4>פרטים תפעוליים (מוצגים גם באזור המנחה)</h4><div class="grid2">
+          ${fld("כתובת", input("address", c.address))}
+          ${fld("שעות הדרכה", input("schedule", c.schedule, 'placeholder="למשל: ב׳ 10:15–11:45"'))}
+          ${fld("חלוקת כיתות", input("classes", c.classes, 'placeholder="למשל: י׳1, י׳2 (ב׳) · י׳3 (ד׳)"'))}
+          ${fld("ציוד / הערות תפעול", input("equipment", c.equipment))}
+          ${fld(
+            "סילבוס ללקוח",
+            `<select class="field" name="syllabusId"><option value="">התאמה אוטומטית (לפי מילים בהגדרות)</option>${syllabi()
+              .map((s) => `<option value="${esc(s.id)}" ${s.id === c.syllabusId ? "selected" : ""}>${esc(s.label)}</option>`)
+              .join("")}</select>`,
+            "בעתיד: הלקוח יבחר סילבוס בטופס, והבחירה תשויך כאן אוטומטית לתפעול ולמנחה",
+          )}
+        </div>
+        <h4 style="margin-top:12px">תעריף ומרחק לכל מנחה</h4>
+        ${
+          c.instructors.length
+            ? c.instructors
+                .map((n) => {
+                  const t = (c.instructorTerms || {})[n] || {};
+                  return `<div class="grid2 cl-terms" data-term="${esc(n)}" style="gap:8px;align-items:end"><div class="small" style="font-weight:600">${esc(n)}</div><div class="grid2" style="gap:8px">
+                    ${fld("₪ למפגש", `<input class="field" type="number" min="0" data-t="rate" value="${t.rate != null ? esc(t.rate) : ""}">`)}
+                    ${fld("מרחק נסיעה (ק״מ)", `<input class="field" type="number" min="0" data-t="km" value="${t.km != null ? esc(t.km) : ""}">`)}</div></div>`;
+                })
+                .join("")
+            : ""
+        }
+        <p class="small muted" style="margin:6px 0 0">השורות נבנות לפי "מנחים משובצים". הוספתם מנחה? שמרו ופתחו שוב את העריכה כדי למלא לו תעריף.</p>
+        </section>
+        <section class="panel"><h4>לניהול הפיננסי</h4><div class="grid2">
           ${fld("תנאי תשלום", input("paymentTerms", c.paymentTerms), 'למשל: גפ"ן · שוטף +60')}
-          <div class="grid2" style="gap:8px">
-            ${fld("סכום עסקה ₪", input("totalAmount", c.totalAmount, 'type="number" min="0"'))}
-            ${fld("שולם ₪", input("paidAmount", c.paidAmount, 'type="number" min="0"'))}
-          </div>
+          ${fld("סכום עסקה ₪", input("totalAmount", c.totalAmount, 'type="number" min="0"'), "סטטוס תשלום וגבייה — בעמוד ניהול פיננסי")}
         </div></section>
         <section class="panel"><h4>סילבוס ומפגשים (<span id="sCount">${c.sessions.length}</span>)<span class="end"><button type="button" data-s-add style="padding:3px 9px;font-size:12px">+ מפגש</button></span></h4>
           <div id="srows">${sortedSessions(c).map(sessionRow).join("") || `<p class="muted small" style="margin:0">אין מפגשים. לחצו "+ מפגש" כדי להוסיף.</p>`}</div>
@@ -288,10 +357,24 @@
       endDate: v("endDate") || undefined,
       driveFolderUrl: v("driveFolderUrl").trim(),
       activity: v("activity"),
-      payment: v("payment"),
+      pauseReason: v("pauseReason").trim(),
+      address: v("address").trim(),
+      schedule: v("schedule").trim(),
+      classes: v("classes").trim(),
+      equipment: v("equipment").trim(),
+      syllabusId: v("syllabusId"),
+      instructorTerms: Object.assign(
+        {},
+        ui.draft.instructorTerms || {},
+        Object.fromEntries(
+          [...f.querySelectorAll("[data-term]")].map((row) => {
+            const g = (k) => row.querySelector(`[data-t="${k}"]`).value;
+            return [row.dataset.term, { rate: g("rate") === "" ? undefined : Number(g("rate")), km: g("km") === "" ? undefined : Number(g("km")) }];
+          }),
+        ),
+      ),
       paymentTerms: v("paymentTerms"),
       totalAmount: num("totalAmount"),
-      paidAmount: num("paidAmount"),
       notes: v("notes"),
       sessions: [...f.querySelectorAll(".srow")].map((row) => {
         const g = (k) => row.querySelector(`[data-s="${k}"]`).value;
@@ -405,14 +488,19 @@
     if (t.id === "clearF") {
       ui.q = "";
       ui.act = "all";
-      ui.pay = "all";
       $("#q").value = "";
       return renderList();
     }
 
     const open = ui.openId ? clients.find((c) => c.id === ui.openId) : null;
-    if (open && d.setActivity && d.setActivity !== open.activity) return update(open.id, { activity: d.setActivity });
-    if (open && d.setPayment && d.setPayment !== open.payment) return update(open.id, { payment: d.setPayment });
+    if (open && d.setActivity && d.setActivity !== open.activity) {
+      const patch = { activity: d.setActivity };
+      if (d.setActivity === "paused" && !open.pauseReason) {
+        const r = prompt("למה הפעילות נעצרה? (אפשר להשאיר ריק ולמלא אחר כך)", "");
+        if (r) patch.pauseReason = r.trim().slice(0, 200);
+      }
+      return update(open.id, patch);
+    }
     if (open && d.actEdit !== undefined) {
       ui.draft = JSON.parse(JSON.stringify(open));
       return renderDrawer();
@@ -473,9 +561,8 @@
       ui.act = e.target.value;
       return renderList();
     }
-    if (e.target.id === "fPay") {
-      ui.pay = e.target.value;
-      return renderList();
+    if (e.target.dataset && e.target.dataset.pauseReason !== undefined && ui.openId) {
+      return update(ui.openId, { pauseReason: e.target.value.trim().slice(0, 200) });
     }
     if (e.target.id === "importFile" && e.target.files[0]) {
       importJson(e.target.files[0]);

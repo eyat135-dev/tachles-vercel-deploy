@@ -8,6 +8,8 @@
   "use strict";
 
   const KEY = "tachles-clients-static-v1"; // shared with clients-app.js
+  const OPS_KEY = "tachles-ops-static-v1"; // instructor feedback per session (read-only here)
+  const ROLL_DAYS = 28; // rolling view = 4 weeks from the start of the current week
   const { demoClients, newId } = window.TachlesDemo;
 
   const STATUS = {
@@ -34,6 +36,20 @@
   const weekday = (iso) => WD[new Date(iso + "T00:00:00Z").getUTCDay()];
   const dm = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
   const $ = (sel, root) => (root || document).querySelector(sel);
+  const weekStart = (iso) => addDaysIso(iso, -new Date(iso + "T00:00:00Z").getUTCDay());
+  /** Feedback items from instructors, keyed by session id (written in instructor.html). */
+  function feedbackBySession() {
+    const map = {};
+    try {
+      const ops = JSON.parse(localStorage.getItem(OPS_KEY) || "null");
+      (ops && Array.isArray(ops.inbox) ? ops.inbox : []).forEach((x) => {
+        if (x.kind === "feedback" && x.sessionId) (map[x.sessionId] = map[x.sessionId] || []).push(x);
+      });
+    } catch (e) {
+      /* no feedback */
+    }
+    return map;
+  }
 
   // ---------------------------------------------------------------- storage (shared with Clients)
   let clients = [];
@@ -85,9 +101,17 @@
   // ---------------------------------------------------------------- rows
   /** One row per session, with its client's details (the Gantt sheet's shape). */
   function allRows() {
+    // first non-cancelled session of every client → "first session" / "new client" highlight
+    const first = {};
+    clients.forEach((c) => {
+      const f = c.sessions.filter((s) => s.status !== "cancelled" && s.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (f) first[c.id] = f.id;
+    });
     return clients
       .flatMap((c) =>
         c.sessions.map((s) => ({
+          isFirst: first[c.id] === s.id,
+          isNew: c.activity === "not-started",
           key: c.id + "|" + s.id,
           clientId: c.id,
           sessionId: s.id,
@@ -109,7 +133,12 @@
 
   // ---------------------------------------------------------------- UI state
   const now = new Date();
-  const ui = { month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, q: "", instructor: "all", status: "all", edit: null, adding: false };
+  const ui = { month: `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, view: "month", rollStart: weekStart(todayIso()), q: "", instructor: "all", status: "all", edit: null, adding: false };
+  try {
+    if (sessionStorage.getItem("tachles-gantt-view") === "rolling") ui.view = "rolling";
+  } catch (e) {
+    /* ignore */
+  }
 
   const monthLabel = (ym) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
   function shiftMonth(ym, n) {
@@ -117,10 +146,26 @@
     return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`;
   }
 
+  /** [from, to] of what is shown: a calendar month, or a moving 4-week window. */
+  function range() {
+    if (ui.view === "rolling") return [ui.rollStart, addDaysIso(ui.rollStart, ROLL_DAYS - 1)];
+    const end = new Date(Date.UTC(Number(ui.month.slice(0, 4)), Number(ui.month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+    return [ui.month + "-01", end];
+  }
+  const inRange = (r) => {
+    const [a, b] = range();
+    return r.date >= a && r.date <= b;
+  };
+  const rangeLabel = () => {
+    if (ui.view === "month") return monthLabel(ui.month);
+    const [a, b] = range();
+    return `${dm(a)} – ${dm(b)} · ${a.slice(5, 7) === b.slice(5, 7) ? monthLabel(a.slice(0, 7)) : `${MONTHS[Number(a.slice(5, 7)) - 1]}–${MONTHS[Number(b.slice(5, 7)) - 1]}`}`;
+  };
+
   function visibleRows(rows) {
     const term = ui.q.trim().toLowerCase();
     return rows
-      .filter((r) => r.date.slice(0, 7) === ui.month)
+      .filter(inRange)
       .filter((r) => ui.status === "all" || r.status === ui.status)
       .filter((r) => ui.instructor === "all" || (ui.instructor === "none" ? !r.instructors.length : r.instructors.includes(ui.instructor)))
       .filter((r) => !term || [r.client, r.city, r.topic, r.program, r.audience].concat(r.instructors).some((x) => String(x).toLowerCase().includes(term)));
@@ -132,7 +177,14 @@
     const in14 = addDaysIso(today, 14);
     const noInstructor = rows.filter((r) => r.status === "planned" && r.date >= today && r.date <= in14 && !r.instructors.length);
     const unmarked = rows.filter((r) => r.status === "planned" && r.date < today);
+    const firsts = rows.filter((r) => r.isFirst && r.status === "planned" && r.date >= today && r.date <= in14);
     const items = [];
+    if (firsts.length)
+      items.push(
+        `<li class="g-alert-new"><b>🆕 ${firsts.length === 1 ? "מפגש ראשון ללקוח" : `${firsts.length} מפגשים ראשונים ללקוחות`}</b> בשבועיים הקרובים: ${firsts
+          .map((r) => `<button class="linkbtn" data-edit="${esc(r.key)}">${esc(r.client)} (${dm(r.date)}${r.isNew ? " · לקוח חדש" : ""})</button>`)
+          .join(", ")} — לוודא מנחה, כתובת, ציוד ואיש קשר.</li>`,
+      );
     if (unmarked.length)
       items.push(
         `<li><b>${unmarked.length}</b> מפגשים שעברו ועדיין מסומנים "מתוכנן" — לסמן בוצע/בוטל. <button class="linkbtn" data-jump-unmarked>הצגה</button></li>`,
@@ -148,11 +200,12 @@
     const c = (s) => monthRows.filter((r) => r.status === s).length;
     const cell = (label, v, tone) => `<div class="sum" style="cursor:default"><span class="l">${label}</span><span class="v num" ${tone ? `style="color:${tone}"` : ""}>${v}</span></div>`;
     $("#summary").innerHTML =
-      cell("מפגשים בחודש", monthRows.length) +
+      cell(ui.view === "rolling" ? "מפגשים בטווח" : "מפגשים בחודש", monthRows.length) +
       cell("בוצעו", c("done"), "var(--green)") +
       cell("מתוכננים", c("planned")) +
       cell("בוטלו", c("cancelled"), "var(--red)") +
-      cell("לקוחות פעילים בחודש", new Set(monthRows.filter((r) => r.status !== "cancelled").map((r) => r.clientId)).size);
+      cell(ui.view === "rolling" ? "לקוחות בטווח" : "לקוחות פעילים בחודש", new Set(monthRows.filter((r) => r.status !== "cancelled").map((r) => r.clientId)).size) +
+      cell("🆕 מפגשים ראשונים", monthRows.filter((r) => r.isFirst && r.status !== "cancelled").length, "#0f766e");
   }
 
   function renderFilters(rows) {
@@ -161,21 +214,34 @@
       `<option value="all">כל המנחים</option><option value="none">בלי מנחה</option>` + names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
     $("#fIns").value = names.includes(ui.instructor) || ui.instructor === "none" ? ui.instructor : "all";
     $("#fSt").value = ui.status;
-    $("#monthLabel").textContent = monthLabel(ui.month);
+    $("#monthLabel").textContent = rangeLabel();
+    $("#viewSel").innerHTML = [
+      ["month", "חודש רגיל"],
+      ["rolling", "בתנועה (4 שבועות)"],
+    ]
+      .map(([k, l]) => `<button class="${ui.view === k ? "on" : ""}" data-view="${k}">${l}</button>`)
+      .join("");
+    $("#prevM").setAttribute("aria-label", ui.view === "rolling" ? "שבוע אחורה" : "החודש הקודם");
+    $("#nextM").setAttribute("aria-label", ui.view === "rolling" ? "שבוע קדימה" : "החודש הבא");
+    $("#thisM").textContent = ui.view === "rolling" ? "מהשבוע הנוכחי" : "החודש";
     $("#saveErr").hidden = storageOk;
   }
 
-  function rowHtml(r, today) {
+  function rowHtml(r, today, fb) {
     const isToday = r.date === today;
     const late = r.status === "planned" && r.date < today;
-    return `<tr class="${isToday ? "g-today" : ""}" data-row="${esc(r.key)}">
+    const f = fb[r.sessionId];
+    const firstBadge = r.isFirst ? `<span class="g-new">🆕 ${r.isNew ? "לקוח חדש · " : ""}מפגש ראשון</span>` : "";
+    return `<tr class="${isToday ? "g-today" : ""} ${r.isFirst ? "g-first" : ""}" data-row="${esc(r.key)}">
       <td class="num nowrap">${dm(r.date)} <span class="muted small">${weekday(r.date)}</span></td>
-      <td><div class="ellipsis g-client">${esc(r.client)}</div><div class="small muted ellipsis">${esc([r.city, r.audience].filter(Boolean).join(" · "))}</div></td>
+      <td><div class="ellipsis g-client">${esc(r.client)}</div>${firstBadge}<div class="small muted ellipsis">${esc([r.city, r.audience].filter(Boolean).join(" · "))}</div></td>
       <td class="nowrap num" dir="ltr" style="text-align:right">${esc(r.time) || "—"}</td>
       <td class="num" style="text-align:center">${r.number != null ? esc(r.number) : "—"}</td>
       <td><div class="ellipsis">${esc(r.topic) || '<span class="muted">—</span>'}</div></td>
       <td>${r.instructors.length ? esc(r.instructors.join(", ")) : '<span class="chip c-amber">לא שובץ</span>'}</td>
-      <td class="nowrap"><span class="${STATUS[r.status].cls}">${STATUS[r.status].label}</span>${late ? ' <span class="chip c-amber" title="עבר ולא סומן">לסמן</span>' : ""}</td>
+      <td class="nowrap"><span class="${STATUS[r.status].cls}">${STATUS[r.status].label}</span>${late ? ' <span class="chip c-amber" title="עבר ולא סומן">לסמן</span>' : ""}${
+        f ? ` <span class="chip c-sky" title="משוב מהמנחה">💬 ${"★".repeat(Math.max(1, Math.min(5, f[f.length - 1].rating || 0)))}</span>` : ""
+      }</td>
       <td class="nowrap"><button class="g-mini" data-edit="${esc(r.key)}">עריכה</button></td>
     </tr>`;
   }
@@ -185,11 +251,12 @@
     const shown = visibleRows(allRows());
     $("#shownCount").textContent = `${shown.length} מפגשים מוצגים`;
     if (!shown.length) {
-      $("#table").innerHTML = `<div class="card empty">אין מפגשים בחודש הזה לפי הסינון.</div>`;
+      $("#table").innerHTML = `<div class="card empty">אין מפגשים ${ui.view === "rolling" ? "בטווח הזה" : "בחודש הזה"} לפי הסינון.</div>`;
       return;
     }
     // group by week (Sunday start) like the sheet's weekly blocks
-    const weekOf = (iso) => addDaysIso(iso, -new Date(iso + "T00:00:00Z").getUTCDay());
+    const weekOf = weekStart;
+    const fb = feedbackBySession();
     let html = "";
     let lastWeek = "";
     for (const r of shown) {
@@ -198,7 +265,7 @@
         html += `<tr class="g-week"><td colspan="8">שבוע ${dm(w)} – ${dm(addDaysIso(w, 6))}</td></tr>`;
         lastWeek = w;
       }
-      html += rowHtml(r, today);
+      html += rowHtml(r, today, fb);
     }
     $("#table").innerHTML = `<div class="card g-scroll"><table class="g-table">
       <thead><tr><th>תאריך</th><th>לקוח</th><th>שעות</th><th>מפגש</th><th>נושא</th><th>מנחים</th><th>סטטוס</th><th></th></tr></thead>
@@ -227,7 +294,7 @@
         <header style="padding-inline-end:28px"><div class="small muted">גאנט</div><h3>מפגש חדש</h3></header>
         <div class="stack" style="margin-top:14px"><section class="panel"><div class="grid2">
           ${field("לקוח *", `<select class="field" name="clientId" required>${opts}</select>`)}
-          ${field("תאריך *", `<input class="field" type="date" name="date" required value="${esc(ui.month === todayIso().slice(0, 7) ? todayIso() : ui.month + "-01")}">`)}
+          ${field("תאריך *", `<input class="field" type="date" name="date" required value="${esc(ui.view === "rolling" || ui.month === todayIso().slice(0, 7) ? todayIso() : ui.month + "-01")}">`)}
           ${field("שעות", `<input class="field" name="time" dir="ltr" placeholder="08:30–10:00">`)}
           ${field("מספר מפגש", `<input class="field" type="number" min="1" name="number">`)}
           ${field("נושא", `<input class="field" name="topic">`)}
@@ -258,6 +325,10 @@
           </div>
           <div style="margin-top:12px">${field("נושא", `<input class="field" name="topic" value="${esc(r.topic)}">`)}</div></section>
           <section class="panel small muted">מנחים: ${r.instructors.length ? esc(r.instructors.join(", ")) : "לא שובץ מנחה"} · המנחים נקבעים בתיק הלקוח.</section>
+          ${r.isFirst ? `<section class="panel g-first-panel">🆕 <b>${r.isNew ? "לקוח חדש — " : ""}המפגש הראשון של הלקוח.</b> לוודא: מנחה משובץ, כתובת ושעות, ציוד, איש קשר, סילבוס.</section>` : ""}
+          ${(feedbackBySession()[r.sessionId] || [])
+            .map((f) => `<section class="panel"><h4>💬 משוב מהמנחה · ${esc(f.instructor)}</h4><div class="small"><span style="color:#d97706">${"★".repeat(Math.max(1, Math.min(5, f.rating || 0)))}</span> ${esc([(f.issues || []).join(", "), f.note].filter(Boolean).join(" — ") || "ללא הערות")}</div></section>`)
+            .join("")}
         </div>
         <div class="sticky-save"><button type="submit" class="primary">שמירה</button><button type="button" data-close>ביטול</button>
           <button type="button" class="danger" data-remove style="margin-inline-start:auto">מחיקת המפגש</button></div>
@@ -270,7 +341,7 @@
 
   function render() {
     const rows = allRows();
-    const monthRows = rows.filter((r) => r.date.slice(0, 7) === ui.month);
+    const monthRows = rows.filter(inRange);
     renderFilters(rows);
     renderAlerts(rows);
     renderSummary(monthRows);
@@ -329,9 +400,19 @@
     if (!t) return;
     const d = t.dataset;
     if (d.close !== undefined) return close();
-    if (t.id === "prevM") return (ui.month = shiftMonth(ui.month, -1)), render();
-    if (t.id === "nextM") return (ui.month = shiftMonth(ui.month, 1)), render();
-    if (t.id === "thisM") return (ui.month = todayIso().slice(0, 7)), render();
+    if (d.view) {
+      ui.view = d.view;
+      try {
+        sessionStorage.setItem("tachles-gantt-view", ui.view);
+      } catch (err) {
+        /* ignore */
+      }
+      return render();
+    }
+    const step = (n) => (ui.view === "rolling" ? (ui.rollStart = addDaysIso(ui.rollStart, 7 * n)) : (ui.month = shiftMonth(ui.month, n)));
+    if (t.id === "prevM") return step(-1), render();
+    if (t.id === "nextM") return step(1), render();
+    if (t.id === "thisM") return (ui.month = todayIso().slice(0, 7)), (ui.rollStart = weekStart(todayIso())), render();
     if (t.id === "addBtn") return (ui.adding = true), (ui.edit = null), renderDrawer();
     if (t.id === "csvBtn") return exportCsv();
     if (t.id === "exportBtn") return exportJson();
@@ -350,7 +431,7 @@
     }
     if (d.jumpUnmarked !== undefined) {
       const first = allRows().find((r) => r.status === "planned" && r.date < todayIso());
-      if (first) ui.month = first.date.slice(0, 7);
+      if (first) (ui.month = first.date.slice(0, 7)), (ui.view = "month");
       ui.status = "planned";
       return render();
     }
@@ -389,11 +470,13 @@
     if (f.dataset.mode === "add") {
       ui.adding = false;
       ui.month = patch.date.slice(0, 7);
+      if (ui.view === "rolling" && !inRange({ date: patch.date })) ui.rollStart = weekStart(patch.date);
       addSession(v("clientId"), Object.assign({ id: newId() }, patch));
     } else {
       const [cid, sid] = ui.edit.split("|");
       ui.edit = null;
       ui.month = patch.date.slice(0, 7);
+      if (ui.view === "rolling" && !inRange({ date: patch.date })) ui.rollStart = weekStart(patch.date);
       updateSession(cid, sid, patch);
     }
   });
@@ -417,10 +500,8 @@
   });
   // another tab (e.g. clients.html) changed the data → reload it here
   window.addEventListener("storage", (e) => {
-    if (e.key === KEY) {
-      clients = load();
-      render();
-    }
+    if (e.key === KEY) clients = load();
+    if (e.key === KEY || e.key === OPS_KEY) render();
   });
 
   // ---------------------------------------------------------------- start

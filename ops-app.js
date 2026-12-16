@@ -5,6 +5,9 @@
  *   the dashboard's tasks, and the recurring loops below.
  * - Recurring loops: definitions AND monthly checklists are editable here.
  * - Inbox: instructor feedback & requests (demo items + add your own).
+ * - New-session requests ("offers"): the ops manager describes a new training (client, days,
+ *   dates, details), suggests instructors and sends it. It then shows up in each suggested
+ *   instructor's personal area (instructor.html), where they accept / decline / say interested.
  * Ops data lives in its own key with its own backup file. No network calls, no keys.
  */
 (function () {
@@ -16,7 +19,10 @@
   const { demoClients, newId } = window.TachlesDemo;
 
   const OWNER = { ops: "תפעול", admin: "ניהול", content: "תוכן" };
-  const TYPE = { instructor: "שיבוץ מנחים", gantt: "גאנט", content: "תכנים", loop: "לופים חוזרים", task: "משימות", feedback: "משוב מנחים", client: "לקוחות" };
+  const DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳"];
+  const RESP = { accept: ["אישר/ה", "c-green"], interest: ["מעוניין/ת", "c-sky"], decline: ["דחה/תה", "op-bad"] };
+  const OFFER_ST = { draft: ["טיוטה", "c-slate"], sent: ["נשלח למנחים", "c-amber"], assigned: ["שובץ", "c-green"], closed: ["סגור", "c-slate"] };
+  const TYPE = { offer: "בקשות להדרכות חדשות", instructor: "שיבוץ מנחים", gantt: "גאנט", content: "תכנים", loop: "לופים חוזרים", task: "משימות", feedback: "משוב מנחים", client: "לקוחות" };
   const SEV = { critical: { label: "קריטי", color: "#dc2626" }, high: { label: "גבוה", color: "#f97316" }, medium: { label: "בינוני", color: "#fcd34d" } };
 
   // ---------------------------------------------------------------- helpers
@@ -74,12 +80,44 @@
       { id: newId(), kind: "request", at: new Date().toISOString(), instructor: "אורי שלום", requestKind: "פרטני", note: "בקשה למפגש השלמה לכיתה ח׳3 (דמה)", status: "open" },
     ];
   }
+  /** Invented new-session requests (one sent, one draft). */
+  function demoOffers() {
+    const t = todayIso();
+    const reut = clients.find((c) => c.name === "מקיף רעות (דמה)");
+    return [
+      {
+        id: newId(), at: new Date().toISOString(), status: "sent", sentAt: new Date().toISOString(),
+        title: "סדנת המשך — שכבת י״א (דמה)", clientId: reut ? reut.id : "", clientName: "מקיף רעות (דמה)", city: "מודיעין",
+        days: ["ג׳"], start: addDays(t, 21), time: "08:00–13:00", sessions: 1, details: "יום שיא שני: השקעות וצרכנות (דמה)",
+        suggested: ["נועה כהן", "אורי שלום"], responses: { "אורי שלום": { status: "interest", note: "אפשרי אם מתחילים אחרי 9:00", at: new Date().toISOString() } },
+      },
+      {
+        id: newId(), at: new Date().toISOString(), status: "draft",
+        title: "יזמות לכיתות ו׳ — לקוח חדש (דמה)", clientId: "", clientName: "יסודי רימון (דמה)", city: "אשדוד",
+        days: ["א׳", "ד׳"], start: addDays(t, 35), time: "09:00–10:30", sessions: 6, details: "3 כיתות, מפגש שבועי. צריך מנחה מהדרום (דמה)",
+        suggested: ["דנה פרץ"], responses: {},
+      },
+    ];
+  }
   function demoOps() {
-    return { loops: defaultLoops(), runs: [], inbox: demoInbox() };
+    return { loops: defaultLoops(), runs: [], inbox: demoInbox(), offers: demoOffers() };
   }
   function loadOps() {
     const d = readJson(OPS_KEY);
-    if (d && Array.isArray(d.loops) && Array.isArray(d.runs) && Array.isArray(d.inbox)) return d;
+    if (d && Array.isArray(d.loops) && Array.isArray(d.runs) && Array.isArray(d.inbox)) {
+      if (d.needsDefaults) {
+        // first written by the instructor area (feedback / answers) before this page was opened
+        d.loops = d.loops.length ? d.loops : defaultLoops();
+        d.offers = Array.isArray(d.offers) && d.offers.length ? d.offers : demoOffers();
+        delete d.needsDefaults;
+        writeJson(OPS_KEY, d);
+      }
+      if (!Array.isArray(d.offers)) {
+        d.offers = demoOffers(); // older ops data had no offers yet
+        writeJson(OPS_KEY, d);
+      }
+      return d;
+    }
     const seed = demoOps();
     writeJson(OPS_KEY, seed);
     return seed;
@@ -142,12 +180,21 @@
         if (soon && !s.topic)
           out.push({ type: "content", severity: s.date <= addDays(today, 3) ? "high" : "medium", owner: "content", title: "אין נושא / תוכן למפגש", detail: where, date: s.date, link: "./gantt.html" });
         if (soon && c.activity === "paused" && s.status === "planned")
-          out.push({ type: "client", severity: "high", owner: "ops", title: "מפגש מתוכנן ללקוח בהקפאה", detail: where, date: s.date, link: "./clients.html" });
+          out.push({ type: "client", severity: "high", owner: "ops", title: "מפגש מתוכנן ללקוח שהפעילות שלו נעצרה", detail: where, date: s.date, link: "./clients.html" });
       }
     }
     for (const i of loops) {
       if (i.state === "overdue" || (i.state === "due-soon" && i.loop.critical))
         out.push({ type: "loop", severity: i.state === "overdue" ? "critical" : "high", owner: i.loop.owner, title: `${i.state === "overdue" ? "לופ באיחור" : "לופ קריטי השבוע"}: ${i.loop.title}`, detail: `עד ${dm(i.due)} · ${i.done.length}/${i.loop.checklist.length}`, date: i.due });
+    }
+    for (const o of ops.offers) {
+      if (o.status !== "sent") continue;
+      const resp = o.responses || {};
+      const accepted = Object.keys(resp).filter((n) => resp[n].status === "accept");
+      if (accepted.length)
+        out.push({ type: "offer", severity: "high", owner: "ops", title: `מנחה אישר/ה — לשבץ: ${o.title}`, detail: `${accepted.join(", ")} · ${o.clientName || ""}`, date: o.start });
+      else if (!Object.keys(resp).length && o.sentAt && daysBetween(o.sentAt.slice(0, 10), today) >= 3)
+        out.push({ type: "offer", severity: "medium", owner: "ops", title: `אין תשובה מהמנחים כבר ${daysBetween(o.sentAt.slice(0, 10), today)} ימים: ${o.title}`, detail: (o.suggested || []).join(", "), date: o.start });
     }
     const ownerOf = { "תפעול": "ops", "ניהול": "admin", "תוכן": "content" };
     for (const t of tasks) {
@@ -163,7 +210,7 @@
   }
 
   // ---------------------------------------------------------------- UI pieces
-  const ui = { openFolds: new Set(["ops"]), editLoop: null, addInbox: false };
+  const ui = { openFolds: new Set(["ops", "offers"]), editLoop: null, addInbox: false, editOffer: null };
 
   function fold(id, title, count, tone, body) {
     const badge = tone === "bad" ? "background:#fef2f2;color:#b91c1c" : tone === "warn" ? "background:#fffbeb;color:#92400e" : "background:var(--slate-soft);color:var(--slate)";
@@ -253,8 +300,12 @@
           .map((x) =>
             x.kind === "feedback"
               ? `<li><span class="num" style="color:#d97706;flex-shrink:0">${"★".repeat(Math.max(1, Math.min(5, x.rating)))}</span>
-                  <div class="flex1"><div style="font-weight:500">${esc(x.instructor)}${x.client ? " · " + esc(x.client) : ""}${x.date ? " · " + dm(x.date) : ""}</div>
+                  <div class="flex1"><div style="font-weight:500">${esc(x.instructor)}${x.client ? " · " + esc(x.client) : ""}${x.number ? " · מפגש " + esc(x.number) : ""}${x.date ? " · " + dm(x.date) : ""}</div>
                   <div class="small muted">${esc([x.issues.join(", "), x.note].filter(Boolean).join(" — ") || "ללא הערות")}</div></div>
+                  <button class="g-mini" data-handled="${esc(x.id)}">סמן כטופל</button></li>`
+              : x.kind === "weekly"
+              ? `<li><span class="chip c-slate" style="flex-shrink:0">סיכום שבוע ${dm(x.week)}</span>
+                  <div class="flex1"><div style="font-weight:500">${esc(x.instructor)}</div><div class="small muted">${esc(x.note)}</div></div>
                   <button class="g-mini" data-handled="${esc(x.id)}">סמן כטופל</button></li>`
               : `<li><span class="chip c-sky" style="flex-shrink:0">בקשה · ${esc(x.requestKind || "כללי")}</span>
                   <div class="flex1"><div style="font-weight:500">${esc(x.instructor)}</div><div class="small muted">${esc(x.note)}</div></div>
@@ -280,6 +331,77 @@
         <label class="f"><span>הערה</span><input class="field" name="note" maxlength="300"></label>
       </div>
       <div class="btns"><button type="submit" class="primary">הוספה</button><button type="button" data-cancel-inbox>ביטול</button></div></form>`;
+  }
+
+  const instructorNames = () =>
+    [...new Set(clients.flatMap((c) => c.instructors || []).concat(ops.offers.flatMap((o) => o.suggested || [])))].filter(Boolean).sort((a, b) => a.localeCompare(b, "he"));
+
+  function offersHtml() {
+    const order = { sent: 0, draft: 1, assigned: 2, closed: 3 };
+    const list = ops.offers.slice().sort((a, b) => order[a.status] - order[b.status] || (a.start || "").localeCompare(b.start || ""));
+    const cards = list
+      .map((o) => {
+        const [stLabel, stCls] = OFFER_ST[o.status] || OFFER_ST.draft;
+        const resp = o.responses || {};
+        const people = (o.suggested || [])
+          .map((n) => {
+            const r = resp[n];
+            const [l, c] = r ? RESP[r.status] : ["טרם ענה/תה", "c-slate"];
+            return `<li><b>${esc(n)}</b> <span class="chip ${c}">${l}</span>${r && r.note ? ` <span class="small muted">"${esc(r.note)}"</span>` : ""}${
+              o.status === "sent" && r && r.status !== "decline" ? ` <button class="g-mini" data-assign="${esc(o.id)}" data-who="${esc(n)}">שיבוץ</button>` : ""
+            }</li>`;
+          })
+          .join("");
+        return `<details class="op-loop" ${o.status === "sent" ? "open" : ""}><summary><span class="flex1" style="font-weight:500">${esc(o.title)}</span>
+            <span class="small num">${o.start ? "מ-" + dm(o.start) : ""}</span><span class="chip ${stCls}">${stLabel}${o.assignedTo ? " · " + esc(o.assignedTo) : ""}</span></summary>
+          <div class="op-loop-body small">
+            <div>${esc([o.clientName, o.city].filter(Boolean).join(" · "))}${o.clientId ? "" : ' <span class="chip c-sky">לקוח חדש</span>'}</div>
+            <div>ימים: ${esc((o.days || []).join(", ") || "—")} · ${o.time ? `<bdi dir="ltr">${esc(o.time)}</bdi> · ` : ""}${esc(o.sessions || "?")} מפגשים</div>
+            ${o.details ? `<div class="muted" style="margin-top:4px;white-space:pre-wrap">${esc(o.details)}</div>` : ""}
+            <ul class="op-offer-people">${people || '<li class="muted">לא הוצעו מנחים</li>'}</ul>
+            <div class="btns">${o.status === "draft" ? `<button class="g-mini primary" data-send-offer="${esc(o.id)}">שליחה למנחים</button>` : ""}
+              ${o.status === "draft" || o.status === "sent" ? `<button class="g-mini" data-edit-offer="${esc(o.id)}">עריכה</button>` : ""}
+              ${o.status === "sent" ? `<button class="g-mini" data-close-offer="${esc(o.id)}">סגירה</button>` : ""}
+              <button class="g-mini danger" data-del-offer="${esc(o.id)}" style="margin-inline-start:auto">מחיקה</button></div>
+          </div></details>`;
+      })
+      .join("");
+    return `<div class="op-grid">${cards || '<p class="muted small">אין בקשות. לחצו "+ בקשה להדרכה חדשה".</p>'}</div>
+      <div class="btns"><button class="g-mini" data-new-offer>+ בקשה להדרכה חדשה</button></div>${offerForm()}
+      <p class="small muted" style="margin:8px 0 0">אחרי "שליחה למנחים" הבקשה קופצת באזור האישי של כל מנחה שהוצע (<a href="./instructor.html">אזור מנחה</a>), והמנחה עונה: מאשר/ת, מעוניין/ת או דוחה. "שיבוץ" מוסיף את המנחה לתיק הלקוח (אם הלקוח קיים).</p>`;
+  }
+
+  function offerForm() {
+    if (!ui.editOffer) return "";
+    const o =
+      ui.editOffer === "new"
+        ? { id: "", title: "", clientId: "", clientName: "", city: "", days: [], start: "", time: "", sessions: 1, details: "", suggested: [] }
+        : ops.offers.find((x) => x.id === ui.editOffer);
+    if (!o) return "";
+    const names = instructorNames();
+    return `<form id="offerForm" class="panel" style="margin-top:12px">
+      <h4>${o.id ? "עריכת בקשה" : "בקשה להדרכה חדשה"}</h4>
+      <div class="grid2">
+        <label class="f"><span>כותרת *</span><input class="field" name="title" required maxlength="120" value="${esc(o.title)}" placeholder="למשל: יזמות לכיתות ו׳"></label>
+        <label class="f"><span>לקוח קיים</span><select class="field" name="clientId"><option value="">— לקוח חדש (לא ברשימה) —</option>${clients
+          .map((c) => `<option value="${esc(c.id)}" ${c.id === o.clientId ? "selected" : ""}>${esc(c.name)}</option>`)
+          .join("")}</select></label>
+        <label class="f"><span>שם לקוח חדש (אם לא ברשימה)</span><input class="field" name="clientName" maxlength="120" value="${esc(o.clientId ? "" : o.clientName)}"></label>
+        <label class="f"><span>עיר</span><input class="field" name="city" maxlength="60" value="${esc(o.city)}"></label>
+        <label class="f"><span>תאריך התחלה</span><input class="field" type="date" name="start" value="${esc(o.start)}"></label>
+        <label class="f"><span>שעות</span><input class="field" name="time" dir="ltr" placeholder="08:30–10:00" value="${esc(o.time)}"></label>
+        <label class="f"><span>מספר מפגשים</span><input class="field" type="number" min="1" name="sessions" value="${esc(o.sessions)}"></label>
+      </div>
+      <div class="f" style="margin-top:8px"><span class="small" style="font-weight:600">ימים</span><div class="op-days">${DAYS.map(
+        (d) => `<label class="op-check"><input type="checkbox" name="day" value="${d}" ${(o.days || []).includes(d) ? "checked" : ""}> ${d}</label>`,
+      ).join("")}</div></div>
+      <label class="f" style="margin-top:8px"><span>פירוט (כיתות, תוכן, דרישות)</span><textarea class="field" name="details" rows="3">${esc(o.details)}</textarea></label>
+      <div class="f" style="margin-top:8px"><span class="small" style="font-weight:600">הצעה לשיוך — מנחים</span><div class="op-days">${names
+        .map((n) => `<label class="op-check"><input type="checkbox" name="who" value="${esc(n)}" ${(o.suggested || []).includes(n) ? "checked" : ""}> ${esc(n)}</label>`)
+        .join("")}</div>
+        <input class="field" name="whoExtra" maxlength="120" placeholder="מנחה נוסף/ת שלא ברשימה (שמות מופרדים בפסיק)" style="margin-top:6px"></div>
+      <div class="btns"><button type="submit" class="primary" name="mode" value="send">שמירה ושליחה למנחים</button><button type="submit" name="mode" value="draft">שמירה כטיוטה</button><button type="button" data-cancel-offer>ביטול</button></div>
+    </form>`;
   }
 
   function tasksByOwnerHtml(today) {
@@ -314,16 +436,19 @@
     const adminA = all.filter((a) => a.owner === "admin");
     const inboxOpen = ops.inbox.filter((x) => x.status === "open").length;
     const lateLoops = loops.filter((l) => l.state === "overdue").length;
+    const offersOpen = ops.offers.filter((o) => o.status === "sent" || o.status === "draft").length;
 
     $("#saveErr").hidden = saveOk;
     $("#stats").innerHTML =
       stat("לטיפול תפעול", opsA.length, opsA.some((a) => a.severity === "critical") ? "bad" : undefined) +
       stat("תוכן", contentA.length) +
       stat("לופים באיחור", lateLoops, lateLoops ? "bad" : "good") +
-      stat("מהמנחים (פתוח)", inboxOpen, inboxOpen ? "warn" : undefined);
+      stat("מהמנחים (פתוח)", inboxOpen, inboxOpen ? "warn" : undefined) +
+      stat("בקשות להדרכות חדשות", offersOpen, offersOpen ? "warn" : undefined);
 
     $("#folds").innerHTML =
       fold("ops", "התראות — תפעול", opsA.length, opsA.some((a) => a.severity === "critical") ? "bad" : undefined, alertGroups(opsA)) +
+      fold("offers", "בקשות להדרכות חדשות ושיוך מנחים", offersOpen, offersOpen ? "warn" : undefined, offersHtml()) +
       fold("content", "התראות — תוכן ומוכנות", contentA.length, contentA.some((a) => a.severity !== "medium") ? "warn" : undefined, alertGroups(contentA)) +
       (adminA.length ? fold("admin", "לידיעת הניהול", adminA.length, undefined, alertGroups(adminA)) : "") +
       fold("loops", "לופים חוזרים", loops.length, lateLoops ? "bad" : undefined, loopsHtml(loops)) +
@@ -345,7 +470,8 @@
       try {
         const d = JSON.parse(String(r.result));
         const okLoops = Array.isArray(d.loops) && d.loops.every((l) => l && typeof l.title === "string" && Array.isArray(l.checklist));
-        if (!okLoops || !Array.isArray(d.runs) || !Array.isArray(d.inbox)) throw new Error("format");
+        if (!okLoops || !Array.isArray(d.runs) || !Array.isArray(d.inbox) || (d.offers !== undefined && !Array.isArray(d.offers))) throw new Error("format");
+        if (!d.offers) d.offers = [];
         if (!confirm(`לייבא נתוני תפעול (${d.loops.length} לופים, ${d.inbox.length} פריטים מהמנחים)? הנתונים הנוכחיים בדפדפן הזה יוחלפו.`)) return;
         ops = d;
         saveOps();
@@ -404,6 +530,38 @@
       ops.inbox = ops.inbox.map((x) => (x.id === d.handled ? Object.assign({}, x, { status: "handled" }) : x));
       return saveOps();
     }
+    if (d.newOffer !== undefined) return (ui.editOffer = "new"), ui.openFolds.add("offers"), render();
+    if (d.editOffer) return (ui.editOffer = d.editOffer), ui.openFolds.add("offers"), render();
+    if (d.cancelOffer !== undefined) return (ui.editOffer = null), render();
+    const setOffer = (id, patch) => (ops.offers = ops.offers.map((o) => (o.id === id ? Object.assign({}, o, patch) : o)));
+    if (d.sendOffer) {
+      const o = ops.offers.find((x) => x.id === d.sendOffer);
+      if (o && !(o.suggested || []).length) return alert("קודם בוחרים לפחות מנחה אחד (עריכה).");
+      setOffer(d.sendOffer, { status: "sent", sentAt: new Date().toISOString() });
+      return saveOps();
+    }
+    if (d.closeOffer) {
+      if (!confirm("לסגור את הבקשה? היא תיעלם מהאזור של המנחים.")) return;
+      setOffer(d.closeOffer, { status: "closed" });
+      return saveOps();
+    }
+    if (d.delOffer) {
+      if (!confirm("למחוק את הבקשה?")) return;
+      ops.offers = ops.offers.filter((o) => o.id !== d.delOffer);
+      return saveOps();
+    }
+    if (d.assign) {
+      const o = ops.offers.find((x) => x.id === d.assign);
+      if (!o) return;
+      const c = o.clientId ? clients.find((x) => x.id === o.clientId) : null;
+      if (!confirm(`לשבץ את ${d.who} ל"${o.title}"?${c ? `\nהמנחה יתווסף גם לתיק הלקוח "${c.name}".` : "\n(לקוח חדש — אחרי פתיחת תיק לקוח מוסיפים את המנחה שם.)"}`)) return;
+      if (c && !(c.instructors || []).includes(d.who)) {
+        clients = clients.map((x) => (x.id === c.id ? Object.assign({}, x, { instructors: (x.instructors || []).concat([d.who]), updatedAt: new Date().toISOString() }) : x));
+        writeJson(CLIENTS_KEY, clients);
+      }
+      setOffer(o.id, { status: "assigned", assignedTo: d.who });
+      return saveOps();
+    }
     if (b.id === "exportOps") return exportOps();
     if (b.id === "resetOps") {
       if (!confirm("להחזיר את נתוני התפעול לברירת המחדל (לופים, סימונים ופריטים מהמנחים)? מומלץ לייצא קודם.")) return;
@@ -432,6 +590,33 @@
       ui.editLoop = null;
       return saveOps();
     }
+    if (f.id === "offerForm") {
+      e.preventDefault();
+      const title = f.elements.title.value.trim();
+      if (!title) return;
+      const mode = (e.submitter && e.submitter.value) || "draft";
+      const clientId = f.elements.clientId.value;
+      const c = clients.find((x) => x.id === clientId);
+      const suggested = [...new Set([...f.querySelectorAll('[name="who"]:checked')].map((x) => x.value).concat(f.elements.whoExtra.value.split(",").map((x) => x.trim()).filter(Boolean)))];
+      if (mode === "send" && !suggested.length) return alert("כדי לשלוח צריך לבחור לפחות מנחה אחד.");
+      const data = {
+        title,
+        clientId: c ? c.id : "",
+        clientName: c ? c.name : f.elements.clientName.value.trim(),
+        city: f.elements.city.value.trim() || (c && c.city) || "",
+        start: f.elements.start.value,
+        time: f.elements.time.value.trim(),
+        sessions: Math.max(1, Number(f.elements.sessions.value) || 1),
+        days: [...f.querySelectorAll('[name="day"]:checked')].map((x) => x.value),
+        details: f.elements.details.value.trim(),
+        suggested,
+      };
+      if (mode === "send") Object.assign(data, { status: "sent", sentAt: new Date().toISOString() });
+      if (ui.editOffer === "new") ops.offers.push(Object.assign({ id: newId(), at: new Date().toISOString(), status: "draft", responses: {} }, data));
+      else ops.offers = ops.offers.map((o) => (o.id === ui.editOffer ? Object.assign({}, o, data) : o));
+      ui.editOffer = null;
+      return saveOps();
+    }
     if (f.id === "inboxForm") {
       e.preventDefault();
       const instructor = f.elements.instructor.value.trim();
@@ -456,8 +641,8 @@
   });
 
   // ---------------------------------------------------------------- start
-  ops = loadOps();
   clients = loadClients();
+  ops = loadOps();
   tasks = loadTasks();
   render();
 })();

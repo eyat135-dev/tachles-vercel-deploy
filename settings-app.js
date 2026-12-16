@@ -14,7 +14,7 @@
   const KEYS = {
     "tachles-clients-static-v1": "לקוחות ומפגשים (לקוחות, גאנט, שבועיים קדימה)",
     "tachles-tasks-static-v1": "משימות ופגישות (שבועיים קדימה)",
-    "tachles-ops-static-v1": "תפעול: לופים, סימונים, משובים ובקשות",
+    "tachles-ops-static-v1": "תפעול ואזור מנחה: לופים, בקשות להדרכות חדשות ותשובות מנחים, משובים",
     "tachles-finance-static-v1": "ניהול פיננסי: תשלומים, מקור תקציב, שוטף ויעד שנתי",
     "tachles-collections-static-v1": "גבייה (מבנה ישן — מומר אוטומטית לניהול פיננסי)",
     "tachles-settings-static-v1": "הגדרות: סילבוסים ומערכי שיעור",
@@ -26,7 +26,7 @@
   const SET_KEY = "tachles-settings-static-v1";
   const { demoClients, newId } = window.TachlesDemo;
 
-  const ACTIVITY = { active: "פעיל", "not-started": "טרם התחיל", paused: "בהקפאה", ended: "הסתיים" };
+  const ACTIVITY = { active: "פעיל", "not-started": "טרם התחיל", ended: "הסתיים", paused: "נעצרה" };
   const OWNER = { ops: "תפעול", admin: "ניהול", content: "תוכן" };
 
   // ---------------------------------------------------------------- helpers
@@ -168,7 +168,7 @@
       admin: "כל העמודים, כולל ניהול פיננסי והגדרות.",
       ops: "עמודי העבודה (לקוחות, גאנט, תפעול) — בלי ניהול פיננסי.",
       finance: "ניהול פיננסי ועמודי העבודה (בלי הגדרות).",
-      instructor: "עמודי העבודה (בלי ניהול פיננסי).",
+      instructor: "אזור מנחה ועמודי העבודה (בלי ניהול פיננסי). בעתיד: רק האזור האישי שלו.",
       viewer: "עמודי העבודה (בלי ניהול פיננסי), לצפייה.",
     };
     return `<ul class="op-inbox">${Object.keys(P)
