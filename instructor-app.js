@@ -342,6 +342,33 @@
     return head + `<div class="stack">${body}</div>` + offers;
   }
 
+  /** Client feedback that ops sent to this instructor (ratings, school, activity, points for me). Internal lessons are not shown. */
+  function fromClientsHtml() {
+    const F = window.TachlesFeedback;
+    if (!F) return "";
+    const list = F.load(clients).items.filter((x) => x.status === "sent" && x.instructor === ui.who).sort((a, b) => (b.sentAt || "").localeCompare(a.sentAt || ""));
+    if (!list.length) return `<div class="card empty">עדיין אין משובים מלקוחות שנשלחו אליך. מנהל התפעול שולח אותם מאזור המשובים אחרי שהוא עובר עליהם.</div>`;
+    const all = (qid) => {
+      const v = list.map((x) => x.scores[qid]).filter((n) => n >= 1 && n <= 5);
+      return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : "—";
+    };
+    const star = (n) => `<span style="color:#d97706">${"★".repeat(n || 0)}</span><span style="color:#e2e8f0">${"★".repeat(5 - (n || 0))}</span>`;
+    const recent = (iso) => iso && Date.now() - Date.parse(iso) < 7 * 864e5;
+    return `<div class="in-hsum">${F.QUESTIONS.map((q) => `<span>${esc(q.short)}: <b class="num">${all(q.id)}</b></span>`).join("")}<span class="muted">ממוצע מ-${list.length} משובים</span></div>
+      <div class="dc-grid">${list
+        .map(
+          (x) => `<section class="card dc-card ${recent(x.sentAt) ? "in-offer-new" : ""}"><h3>${recent(x.sentAt) ? '<span class="chip c-amber">חדש</span> ' : ""}${esc(x.school)}</h3>
+          <div class="small muted">${esc(x.program || "—")} · ${esc(x.audience || "")} · ${esc([x.contactName, x.contactRole].filter(Boolean).join(", "))}</div>
+          <ul class="in-fbq">${F.QUESTIONS.map(
+            (q) => `<li><span class="flex1">${esc(q.short)}</span>${star(x.scores[q.id])}${x.notes && x.notes[q.id] ? `<div class="small muted" style="flex-basis:100%">"${esc(x.notes[q.id])}"</div>` : ""}</li>`,
+          ).join("")}</ul>
+          ${x.general ? `<p class="small" style="margin:6px 0">💬 ${esc(x.general)}</p>` : ""}
+          ${x.toInstructor ? `<div class="in-points"><b>נקודות ודגשים מהתפעול:</b><div style="white-space:pre-wrap">${esc(x.toInstructor)}</div></div>` : ""}
+          <div class="small muted" style="margin-top:6px">נשלח אליך ${x.sentAt ? new Date(x.sentAt).toLocaleDateString("he-IL") : ""}</div></section>`,
+        )
+        .join("")}</div>`;
+  }
+
   function render() {
     if (!ui.who || !allNames().includes(ui.who)) ui.who = pickWho();
     const today = todayIso();
@@ -353,6 +380,7 @@
     $("#sessions").innerHTML = sessionsHtml(sessions, today, end);
     $("#offers").innerHTML = offersHtml();
     $("#feedback").innerHTML = feedbackHtml(sessions, today);
+    $("#fromClients").innerHTML = fromClientsHtml();
     $("#myClients").innerHTML = clientsHtml(sessions);
     $("#history").innerHTML = historyHtml(sessions, today);
   }
@@ -422,7 +450,7 @@
 
   // ops sent a new request in another tab → it "jumps" here right away
   window.addEventListener("storage", (e) => {
-    if ([CLIENTS_KEY, OPS_KEY, SET_KEY].includes(e.key)) {
+    if ([CLIENTS_KEY, OPS_KEY, SET_KEY, "tachles-client-feedback-v1"].includes(e.key)) {
       loadAll();
       render();
     }

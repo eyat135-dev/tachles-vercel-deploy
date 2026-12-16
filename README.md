@@ -14,11 +14,13 @@
 | `clients.html` | לקוחות ותיק לקוח (בלי סטטוס תשלום; "נעצרה" + סיבה); בתחתית: משימות והתראות לפי לקוח, במבנה מוכן לטרלו |
 | `gantt.html` | גאנט — חודש רגיל או "בתנועה" (4 שבועות נעים), הדגשת מפגש ראשון / לקוח חדש, 💬 משוב מנחה |
 | `ops.html` | תפעול — התראות, בקשות להדרכות חדשות ושיוך מנחים, לופים חוזרים, משובים מהמנחים |
+| `feedback.html` | אזור משובים (ניהול/תפעול) — כל המשובים מלקוחות, סינון, ממוצעים, הפקת לקחים ושליחה למנחה |
+| `feedback-form.html` | טופס המשוב שהלקוח ממלא (בלי מסך כניסה ובלי תפריט), ממולא אוטומטית לפי הקישור |
 | `instructor.html` | אזור אישי למנחה — הדרכות קרובות (שבועיים/חודש), הלקוחות שלי, משוב אחרי הדרכה, תשובה להצעות |
 | `collections.html` | ניהול פיננסי — לפי מבנה לוח מאנדיי (לקוחות + תתי־פריטי תשלום), ניהול/פיננסים בלבד |
 | `settings.html` | הגדרות — שוטף + X, לופים, סילבוסים, פרופילים, גיבוי מלא (ניהול) |
 | `layers-map.html` | מפת השכבות (שכבה א׳ ושכבה ב׳), קובץ עצמאי |
-| `styles.css` | עיצוב משותף ל־`index.html`, `dashboard.html`, `clients.html`, `gantt.html`, `ops.html`, `instructor.html`, `collections.html`, `settings.html` |
+| `styles.css` | עיצוב משותף ל־`index.html`, `dashboard.html`, `clients.html`, `gantt.html`, `ops.html`, `feedback.html`, `feedback-form.html`, `instructor.html`, `collections.html`, `settings.html` |
 | `gate.js` | מסך כניסה (נוחות בלבד) — נטען בכל העמודים |
 | `clients-data.js` | נתוני הדמה (בתי ספר ואנשים מומצאים) |
 | `clients-app.js` | הלוגיקה של אזור הלקוחות |
@@ -27,6 +29,9 @@
 | `dashboard-app.js` | הלוגיקה של שבועיים קדימה |
 | `ops-app.js` | הלוגיקה של התפעול |
 | `instructor-app.js` | הלוגיקה של אזור המנחה |
+| `feedback-data.js` | שכבת הנתונים המשותפת של המשובים + משובי דמה |
+| `feedback-app.js` | הלוגיקה של אזור המשובים |
+| `feedback-form.js` | הלוגיקה של טופס המשוב ללקוח |
 | `collections-app.js` | הלוגיקה של ניהול פיננסי |
 | `settings-app.js` | הלוגיקה של ההגדרות |
 
@@ -58,6 +63,7 @@ Framework Preset: **Other** · Build Command: ריק · Output Directory: ריק
 | `tachles-layers-map-v1` | מפת השכבות |
 | `tachles-tasks-static-v1` | משימות ופגישות (שבועיים קדימה) |
 | `tachles-ops-static-v1` | תפעול ואזור מנחה: לופים, סימונים, בקשות להדרכות חדשות + תשובות המנחים, משובים וסיכומים שבועיים |
+| `tachles-client-feedback-v1` | משובים מלקוחות: דירוגים, הערות, לקחים פנימיים, נקודות למנחה וסטטוס שליחה |
 | `tachles-finance-static-v1` | ניהול פיננסי: תשלומים, מקור תקציב, מה נמכר, שוטף ויעד שנתי |
 | `tachles-collections-static-v1` | גבייה במבנה הישן — מומר אוטומטית לניהול פיננסי |
 | `tachles-settings-static-v1` | הגדרות: סילבוסים ומערכי שיעור |

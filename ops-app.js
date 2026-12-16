@@ -404,6 +404,26 @@
     </form>`;
   }
 
+  /** Summary of client feedback; the work itself happens in feedback.html. */
+  function clientFeedbackHtml(fb) {
+    const F = window.TachlesFeedback;
+    const fresh = fb.filter((x) => x.status === "new");
+    const c = (k) => fb.filter((x) => x.status === k).length;
+    return `<div class="small" style="margin-bottom:6px">${Object.keys(F.STATUS)
+      .map((k) => `<span class="chip ${F.STATUS[k][1]}" style="margin-inline-end:6px">${F.STATUS[k][0]}: ${c(k)}</span>`)
+      .join("")}</div>${
+      fresh.length
+        ? `<ul class="op-inbox">${fresh
+            .map((x) => {
+              const a = F.avg(x);
+              return `<li><b class="num" style="color:${a != null && a < 3.5 ? "var(--red)" : "inherit"}">${a == null ? "—" : a.toFixed(1)}</b><div class="flex1"><div style="font-weight:500">${esc(x.school)} · ${esc(x.instructor || "")}</div>
+                <div class="small muted">${esc(x.general || Object.values(x.notes || {}).filter(Boolean)[0] || "")}</div></div></li>`;
+            })
+            .join("")}</ul>`
+        : '<p class="small muted" style="margin:0">אין משובים חדשים ✓</p>'
+    }<div class="btns"><a class="btn primary" href="./feedback.html">לאזור המשובים — הפקת לקחים ושליחה למנחה ←</a></div>`;
+  }
+
   function tasksByOwnerHtml(today) {
     const open = tasks.filter((t) => !t.done);
     if (!open.length) return `<p class="muted small" style="margin:0">אין משימות או פגישות פתוחות. מוסיפים אותן ב<a href="./dashboard.html">שבועיים קדימה</a>.</p>`;
@@ -453,6 +473,13 @@
       (adminA.length ? fold("admin", "לידיעת הניהול", adminA.length, undefined, alertGroups(adminA)) : "") +
       fold("loops", "לופים חוזרים", loops.length, lateLoops ? "bad" : undefined, loopsHtml(loops)) +
       fold("inbox", "מהמנחים — משובים ובקשות", inboxOpen, inboxOpen ? "warn" : undefined, inboxHtml()) +
+      (window.TachlesFeedback
+        ? (() => {
+            const fb = window.TachlesFeedback.load(clients).items;
+            const n = fb.filter((x) => x.status === "new").length;
+            return fold("clientFb", "משובים מלקוחות", n, n ? "warn" : undefined, clientFeedbackHtml(fb));
+          })()
+        : "") +
       fold("tasks", "משימות לפי אחראי", tasks.filter((t) => !t.done).length, undefined, tasksByOwnerHtml(today));
   }
 

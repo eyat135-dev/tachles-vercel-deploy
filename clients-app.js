@@ -94,7 +94,7 @@
   };
 
   // ---------------------------------------------------------------- UI state
-  const ui = { q: "", act: "all", openId: null, draft: null };
+  const ui = { q: "", act: "all", openId: null, draft: null, fbPanel: false, fbIns: "" };
 
   // ---------------------------------------------------------------- list
   function progress(done, total) {
@@ -175,13 +175,15 @@
       <header style="padding-inline-end:28px">
         <div class="small muted">תיק לקוח</div>
         <h3>${esc(c.name)}</h3>
-        <div class="muted" style="font-size:14px">${esc([c.city, c.contactName, c.contactPhone, c.contactEmail].filter(Boolean).join(" · "))}</div>
+        <div class="muted" style="font-size:14px">${esc([c.city, c.contactName && c.contactRole ? `${c.contactName} (${c.contactRole})` : c.contactName, c.contactPhone, c.contactEmail].filter(Boolean).join(" · "))}</div>
         <div class="btns">
           <button class="primary" data-act-edit>עריכת התיק</button>
+          ${window.TachlesFeedback ? `<button data-act-fb>✉️ שליחת משוב ללקוח</button><a class="btn" target="_blank" rel="noopener" href="${esc(feedbackLink(c) + "&preview=1")}">תצוגה מקדימה / מילוי כמו הלקוח ↗</a>` : ""}
           <button class="danger" data-act-delete>מחיקה</button>
         </div>
       </header>
       <div class="stack" style="margin-top:14px">
+        ${ui.fbPanel ? feedbackPanel(c) : ""}
         <section class="panel"><h4>סטטוס פעילות</h4>${picker(ACTIVITY, c.activity, "set-activity")}
           ${
             c.activity === "paused"
@@ -239,6 +241,32 @@
       </div>`;
   }
 
+  // ---------------------------------------------------------------- client feedback (link to the client's form)
+  const fbInstructor = (c) => (c.instructors.includes(ui.fbIns) ? ui.fbIns : c.instructors[0] || "");
+  const feedbackLink = (c) => window.TachlesFeedback.formLink(c, fbInstructor(c));
+  function feedbackPanel(c) {
+    const F = window.TachlesFeedback;
+    const abs = new URL(feedbackLink(c), location.href).href;
+    const got = F.load(clients).items.filter((x) => x.clientId === c.id || x.school === c.name);
+    const avgs = got.map(F.avg).filter((n) => n != null);
+    return `<section class="panel cl-fb"><h4>✉️ שליחת משוב ללקוח</h4>
+      <p class="small" style="margin:0 0 8px">הטופס כבר ממולא אוטומטית: ${esc(c.contactName || "איש קשר")}${c.contactRole ? ` (${esc(c.contactRole)})` : ""} · ${esc(c.name)} · ${esc(c.program || "—")} · ${esc(c.audience || "—")}.</p>
+      ${
+        c.instructors.length > 1
+          ? `<label class="f"><span>המנחה שהמשוב עליו</span><select class="field" data-fb-ins>${c.instructors
+              .map((n) => `<option ${n === fbInstructor(c) ? "selected" : ""}>${esc(n)}</option>`)
+              .join("")}</select></label>`
+          : `<div class="small">מנחה: ${esc(fbInstructor(c) || "לא שובץ")}</div>`
+      }
+      <div class="cl-fb-link"><input class="field" readonly dir="ltr" value="${esc(abs)}" aria-label="קישור לטופס"><button data-fb-copy>העתקת קישור</button>
+        <a class="btn" target="_blank" rel="noopener" href="${esc(feedbackLink(c) + "&preview=1")}">פתיחה ↗</a></div>
+      <p class="small muted" style="margin:6px 0 0">שולחים את הקישור ללקוח בווטסאפ או במייל, מהטלפון או מהמייל שלכם — המערכת לא שולחת הודעות בעצמה.
+        שם ותפקיד איש הקשר לא נכנסים לקישור: הם מתמלאים מהתיק במחשב הזה, או שהלקוח מקליד אותם.
+        <b>שימו לב:</b> באתר סטטי בלי שרת, משוב נשמר בדפדפן שבו מילאו אותו. לפגישה ממלאים כאן, באותו מחשב.</p>
+      <div class="small" style="margin-top:6px">משובים שהתקבלו מהלקוח: <b class="num">${got.length}</b>${avgs.length ? ` · ממוצע <b class="num">${(avgs.reduce((a, b) => a + b, 0) / avgs.length).toFixed(1)}</b>` : ""} · <a href="./feedback.html">לאזור המשובים ←</a></div>
+    </section>`;
+  }
+
   function syllabusHtml(c) {
     const { s, auto } = syllabusFor(c);
     if (!s) return '<span class="muted">לא שויך סילבוס</span> · <a href="./settings.html">הגדרות ← סילבוסים</a>';
@@ -280,6 +308,7 @@
           ${fld("שם הלקוח / בית הספר *", input("name", c.name, "required"))}
           ${fld("עיר", input("city", c.city))}
           ${fld("איש/אשת קשר", input("contactName", c.contactName))}
+          ${fld("תפקיד איש הקשר", input("contactRole", c.contactRole, 'placeholder="למשל: רכזת חינוך פיננסי"'))}
           ${fld("טלפון", input("contactPhone", c.contactPhone, 'dir="ltr"'))}
           ${fld("אימייל", input("contactEmail", c.contactEmail, 'dir="ltr" type="email"'))}
         </div></section>
@@ -347,6 +376,7 @@
       name: v("name"),
       city: v("city"),
       contactName: v("contactName"),
+      contactRole: v("contactRole").trim(),
       contactPhone: v("contactPhone"),
       contactEmail: v("contactEmail"),
       program: v("program"),
@@ -469,6 +499,8 @@
     }
     if (d.open !== undefined) {
       ui.draft = null;
+      ui.fbPanel = false;
+      ui.fbIns = "";
       ui.openId = d.open;
       return renderDrawer();
     }
@@ -500,6 +532,14 @@
         if (r) patch.pauseReason = r.trim().slice(0, 200);
       }
       return update(open.id, patch);
+    }
+    if (open && d.actFb !== undefined) return (ui.fbPanel = !ui.fbPanel), renderDrawer();
+    if (open && d.fbCopy !== undefined) {
+      const inp = t.parentElement.querySelector("input");
+      const done = () => (t.textContent = "הועתק ✓");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, () => (inp.select(), document.execCommand("copy"), done()));
+      else inp.select(), document.execCommand("copy"), done();
+      return;
     }
     if (open && d.actEdit !== undefined) {
       ui.draft = JSON.parse(JSON.stringify(open));
@@ -561,6 +601,7 @@
       ui.act = e.target.value;
       return renderList();
     }
+    if (e.target.dataset && e.target.dataset.fbIns !== undefined) return (ui.fbIns = e.target.value), renderDrawer();
     if (e.target.dataset && e.target.dataset.pauseReason !== undefined && ui.openId) {
       return update(ui.openId, { pauseReason: e.target.value.trim().slice(0, 200) });
     }

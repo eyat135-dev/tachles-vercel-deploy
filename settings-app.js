@@ -16,6 +16,7 @@
     "tachles-tasks-static-v1": "משימות ופגישות (שבועיים קדימה)",
     "tachles-ops-static-v1": "תפעול ואזור מנחה: לופים, בקשות להדרכות חדשות ותשובות מנחים, משובים",
     "tachles-finance-static-v1": "ניהול פיננסי: תשלומים, מקור תקציב, שוטף ויעד שנתי",
+    "tachles-client-feedback-v1": "משובים מלקוחות: דירוגים, לקחים ונקודות למנחה",
     "tachles-collections-static-v1": "גבייה (מבנה ישן — מומר אוטומטית לניהול פיננסי)",
     "tachles-settings-static-v1": "הגדרות: סילבוסים ומערכי שיעור",
     "tachles-layers-map-v1": "מפת השכבות",
@@ -184,7 +185,7 @@
         let info = "אין נתונים (ייווצרו דמה בפתיחת העמוד)";
         if (raw) {
           const d = readJson(k);
-          const n = Array.isArray(d) ? `${d.length} רשומות` : d && Array.isArray(d.lines) ? `${d.lines.length} שורות` : d && Array.isArray(d.loops) ? `${d.loops.length} לופים` : d && Array.isArray(d.syllabi) ? `${d.syllabi.length} קבצים` : d && Array.isArray(d.payments) ? `${d.payments.length} תשלומים` : "שמור";
+          const n = Array.isArray(d) ? `${d.length} רשומות` : d && Array.isArray(d.lines) ? `${d.lines.length} שורות` : d && Array.isArray(d.loops) ? `${d.loops.length} לופים` : d && Array.isArray(d.syllabi) ? `${d.syllabi.length} קבצים` : d && Array.isArray(d.payments) ? `${d.payments.length} תשלומים` : d && Array.isArray(d.items) ? `${d.items.length} משובים` : "שמור";
           info = `${n} · ${(raw.length / 1024).toFixed(1)}KB`;
         }
         return `<tr><td>${esc(KEYS[k])}</td><td class="small muted" dir="ltr" style="text-align:right">${esc(k)}</td><td class="small">${esc(info)}</td></tr>`;
@@ -235,6 +236,7 @@
     "tachles-collections-static-v1": (d) => d && typeof d.terms === "object" && Array.isArray(d.lines),
     "tachles-settings-static-v1": (d) => d && Array.isArray(d.syllabi),
     "tachles-finance-static-v1": (d) => d && Array.isArray(d.payments) && d.clients && typeof d.clients === "object",
+    "tachles-client-feedback-v1": (d) => d && Array.isArray(d.items),
     "tachles-layers-map-v1": (d) => d && typeof d === "object",
   };
   function importAll(file) {

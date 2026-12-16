@@ -382,3 +382,62 @@ a.tw-label:hover { text-decoration: underline; }
 .in-hsum b { font-size: 18px; }
 .in-hsum .in-who { margin-inline-start: auto; }
 .in-hmonth .g-table { min-width: 640px; }
+
+/* ---------- Client feedback: link panel in the client file ---------- */
+.cl-fb { border-color: #bae6fd; background: #f0f9ff; }
+.cl-fb-link { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.cl-fb-link input { flex: 1; min-width: 200px; font-size: 12.5px; }
+.block { display: block; }
+
+/* ---------- Feedback area (ops) ---------- */
+@media (min-width: 820px) { .fb-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .fb-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.fb-item { padding: 12px 14px; }
+.fb-item > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.fb-item > summary::-webkit-details-marker { display: none; }
+.fb-avg { font-size: 22px; font-weight: 700; min-width: 40px; text-align: center; }
+.fb-body { margin-top: 10px; display: grid; gap: 8px; }
+.fb-scores { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 720px) { .fb-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fb-score { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; }
+.fb-stars { color: #d97706; letter-spacing: 1px; }
+.fb-off { color: #e2e8f0; }
+
+/* ---------- Instructor: feedback from clients ---------- */
+.in-fbq { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font-size: 13.5px; }
+.in-fbq li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.in-points { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #f0fdf4; border: 1px solid #bbf7d0; font-size: 13.5px; }
+
+/* ---------- Client-facing feedback form ---------- */
+.ff-body { background: linear-gradient(180deg, #ecfdf5 0, var(--bg, #f6f7f9) 320px); }
+.ff-wrap { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
+.ff-preview { background: #fef3c7; color: #92400e; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; }
+.ff-head { text-align: center; margin-bottom: 16px; }
+.ff-head h1 { margin: 8px 0 6px; font-size: 26px; }
+.ff-head p { margin: 0 auto; max-width: 520px; color: var(--muted); }
+.ff-logo { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.ff-logo .dot { width: 10px; height: 10px; border-radius: 50%; background: #10b981; display: inline-block; }
+.ff-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(15, 23, 42, .04); }
+.ff-info-grid { display: grid; gap: 10px 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 520px) { .ff-info-grid { grid-template-columns: minmax(0, 1fr); } }
+.ff-info-grid > * { display: grid; gap: 2px; }
+.ff-k { font-size: 12px; color: var(--muted); font-weight: 600; }
+.ff-v { font-size: 15px; }
+.ff-q h2 { display: flex; gap: 10px; align-items: flex-start; font-size: 16.5px; margin: 0 0 12px; line-height: 1.4; }
+.ff-n { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; background: #0f766e; color: #fff; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+.ff-scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ff-scale button, .ff-follow button { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 10px 4px; display: grid; gap: 2px; justify-items: center; cursor: pointer; color: var(--slate); }
+.ff-scale button b { font-size: 20px; color: var(--ink, #1d2433); }
+.ff-scale button span { font-size: 11.5px; }
+.ff-scale button:hover, .ff-follow button:hover { border-color: #5eead4; }
+.ff-scale button.on, .ff-follow button.on { background: #0f766e; border-color: #0f766e; color: #fff; }
+.ff-scale button.on b { color: #fff; }
+.ff-follow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ff-follow button { font-size: 16px; font-weight: 600; }
+.ff-add-note { margin-top: 8px; font-size: 13px; }
+.ff-note { margin-top: 10px; width: 100%; }
+.ff-card textarea.field { width: 100%; }
+.ff-send { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.ff-send .primary { font-size: 16px; padding: 10px 28px; border-radius: 12px; }
+.ff-thanks { text-align: center; padding: 40px 18px; }
+.ff-big { font-size: 48px; }
